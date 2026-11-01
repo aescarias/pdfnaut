@@ -14,11 +14,6 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 - Pass-through read/write of image stream filters `DCTDecode` (JPEG), `JPXDecode` (JPEG 2000), `CCITTFaxDecode`, and `JBIG2Decode`.
 - Keyword-only argument support in dictmodels.
 - Stream encoding using predictor 15 (PNG optimum).
-- Reject directly adjacent numbers with sign prefixes.
-- Reject invalid escape sequences in name objects.
-- Reject duplicate or invalid keys in dictionaries.
-- Reject invalid object identifiers such as `-1 0 R`.
-- Normalize newlines in literal strings to `\n`.
 
 ### Changes
 
@@ -30,18 +25,20 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 - Emit warning on missing EOD marker in `ASCIIHexFilter.decode()` and `RunLengthFilter.decode()`.
 - Ignore data after first EOD marker found in `ASCIIHexFilter.decode()`.
 - Raise `PdfFilterError` when finding an invalid character in `ASCIIHexFilter.decode()`, instead of propagating `binascii.error` as it did previously.
-- Append pad digit when reading odd-length byte sequences in `ASCIIHexFilter.decode()`.
 - Use byte arrays in `RunLengthFilter`.
+- Reject directly adjacent numbers with sign prefixes.
+- Reject invalid escape sequences in name objects.
+- Reject duplicate or invalid keys in dictionaries.
+- Reject invalid object identifiers such as `-1 0 R`.
 
 ### Removals
 
 - `PdfDocument.from_filename`. Filenames are now allowed in the `PdfDocument` constructor, so a separate class method is no longer needed.
 - `PdfTokenizer`. This tokenizer has been replaced by `PdfLexer` and `PdfObjectParser`.
 - `ContentStreamTokenizer`. This tokenizer has been replaced by `ContentStreamParser`.
-- `start_xref` parameter in `PdfParser.parse`. The `parse()` function was rewritten to no longer require this parameter.
 - `cos.helpers` module. Removed due to circular import issues. Its functions were moved to other modules: `deref`, `into_bytes`, and `is_null_like` were moved to the `cos.objects.base` module; `ensure` is now an internal function.
 - `PdfName` can no longer be generic.
-- `PdfComment`. Comment tokens are only emitted by the lexer.
+- `PdfComment`. This is a legacy from the old `PdfParser`, which emitted comments as their own special objects. Comments are now only emitted as tokens at the lexer level and do not need a special object.
 
 ### Fixes
 
@@ -50,6 +47,8 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 - Do not allow embedded comments in hex strings. While whitespace is permitted by the spec, comments are not.
 - Use output of previous filter when decoding streams with multiple filters.
 - Use original unfiltered row instead of already filtered row during PNG predictor encoding.
+- Normalize newlines in literal strings to `\n`.
+- Append pad digit when reading odd-length byte sequences in `ASCIIHexFilter.decode()`.
 
 ## [0.13.0] (2026-08-07)
 
