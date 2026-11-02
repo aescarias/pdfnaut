@@ -239,14 +239,14 @@ class DeveloperExtension(PdfDictionary):
     """
 
     level: int = field("ExtensionLevel")
-    """An developer-defined integer denoting the extension being used.
+    """A developer-defined integer denoting the extension being used.
 
-    If the developer introduces more than one extension to a given base version,
+    If the developer has released multiple extensions against the same base version,
     the extension level assigned by the developer should increase over time.
     """
 
-    url: str | None = field("URL", default=None)
-    """(PDF 2.0) A URL referring to the documentation for this extension."""
+    url: str = field("URL")
+    """(PDF 2.0) A unique URL referring to the documentation for this extension."""
 
     revision: str | None = field("ExtensionRevision", default=None)
     """(PDF 2.0) Additional revision information on the extension level being used."""
@@ -272,6 +272,8 @@ class ExtensionMap(PdfDictionary):
 
         return dictionary
 
+    # NOTE: This could be replaced by __getitem__, but since this returns a list
+    # and not PdfArray, it fails the type requirement set by PdfDictionary.
     def query(self, key: str) -> DeveloperExtension | list[DeveloperExtension]:
         """Returns a developer-defined extension (or a sequence of them) for
         a base prefix ``key``."""
@@ -286,7 +288,7 @@ class ExtensionMap(PdfDictionary):
         return DeveloperExtension.from_dict(cast(PdfDictionary, extension))
 
 
-@dictmodel
+@dictmodel(kw_only=True)
 class MarkInfo(PdfDictionary):
     """Information relevant to specialized uses of structured PDF documents.
 

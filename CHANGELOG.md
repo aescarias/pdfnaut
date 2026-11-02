@@ -12,14 +12,18 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 - New reader/writer model in replacement of `PdfParser`: `PdfReader` and `PdfWriter`. This separates PDF document reading from PDF writing.
 - New content stream parser `ContentStreamParser` in replacement of `ContentStreamTokenizer`. The new parser emits inline images separately from PDF content stream operators.
 - Pass-through read/write of image stream filters `DCTDecode` (JPEG), `JPXDecode` (JPEG 2000), `CCITTFaxDecode`, and `JBIG2Decode`.
-- Keyword-only argument and class variable support in dictmodels.
 - Stream encoding using predictor 15 (PNG optimum).
+- Keyword-only argument support in dictmodels.
+- Class variable support in dictmodels.
+- Self-referential type hint support in dictmodels.
 
 ### Changes
 
 - The `PdfDocument` constructor now accepts buffer objects (`bytes`, `bytearray`, and `memoryview`), as well as filenames and file-like objects.
 - Make name objects, hex strings, and comments immutable.
-- Make the `ViewerPreferences` constructor keyword-only
+- `DeveloperExtension.url` is now required.
+- `Action.next_action` is now keyword-only.
+- Make the `ViewerPreferences` and `MarkInfo` constructors keyword-only
 - No longer parse PDF header on every incremental update parse.
 - Emit warning on encountering an unknown security handler.
 - Emit warning on missing EOD marker in `ASCIIHexFilter.decode()` and `RunLengthFilter.decode()`.

@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from typing import Annotated, Literal, cast
+from typing import Annotated, ClassVar, Literal, cast
 
 from typing_extensions import Self
 
 from pdfnaut.common.dictmodels import dictmodel, field
-from pdfnaut.cos.objects.base import PdfName, is_null_like
+from pdfnaut.cos.objects.base import PdfName
 from pdfnaut.cos.objects.containers import PdfArray, PdfDictionary
 from pdfnaut.objects.destinations import Destination, DestType, NamedDestination
 
@@ -56,49 +56,60 @@ class Action(PdfDictionary):
     See ISO 32000-2:2020 § 12.6 "Actions" for details.
     """
 
-    subtype: Annotated[ActionKind, "name"] = field("S")
+    # this is intended to be overridden by other action types
+    ACTION_SUBTYPE: ClassVar[ActionKind]
+
+    @staticmethod
+    def _set_next_action(value: list[Action] | Action) -> PdfArray | PdfDictionary:
+        if isinstance(value, Action):
+            return PdfDictionary(value.data)
+
+        return PdfArray([PdfDictionary(action.data) for action in value])
+
+    @staticmethod
+    def _get_next_action(
+        value: PdfArray | PdfDictionary,
+    ) -> list[Action] | Action:
+        if isinstance(value, PdfArray):
+            return [action_into(cast(PdfDictionary, item)) for item in value]
+
+        return action_into(value)
+
+    subtype: Annotated[ActionKind, "name"] = field("S", init=False, repr_=False)
     """The type of action.
     
     Refer to ISO 32000-2:2020 "Table 201 - Action types" for available types.
     """
 
+    next_action: list[Action] | Action | None = field(
+        "Next", kw_only=True, default=None, encoder=_set_next_action, decoder=_get_next_action
+    )
+    """The next action or sequence of actions that shall be performed after this action."""
+
     @classmethod
     def from_dict(cls, mapping: PdfDictionary) -> Self:
-        subtype = cast(PdfName, mapping["S"]).value.decode()
-        action = cls(subtype=cast(ActionKind, subtype))
+        action = cls()
         action.data = mapping.data
         return action
 
     def __init__(
-        self, subtype: ActionKind, next_action: list[Action] | Action | None = None
+        self, subtype: ActionKind | None = None, *, next_action: list[Action] | Action | None = None
     ) -> None:
         super().__init__()
+
+        if subtype is None:
+            subtype = getattr(type(self), "ACTION_SUBTYPE", None)
+
+        if subtype is None:
+            raise TypeError("the subclass must declare an action subtype")
 
         self.subtype = subtype
         self.next_action = next_action
 
-    @property
-    def next_action(self) -> list[Action] | Action | None:
-        """The next action or sequence of actions that shall be performed after this action."""
-        next_seq = self.get("Next")
-        if is_null_like(next_seq):
-            return
-
-        if isinstance(next_seq, PdfArray):
-            next_seq = cast(PdfArray[PdfDictionary], next_seq)
-            return [action_into(act) for act in next_seq]
-
-        next_seq = cast(PdfDictionary, next_seq)
-        return action_into(next_seq)
-
-    @next_action.setter
-    def next_action(self, action: list[Action] | Action | None = None) -> None:
-        if action is None:
-            self.pop("Next", None)
-        elif isinstance(action, Action):
-            self["Next"] = PdfDictionary(action.data)
-        else:
-            self["Next"] = PdfArray([PdfDictionary(act.data) for act in action])
+    def __repr__(self) -> str:
+        return (
+            f"{self.__class__.__name__}(subtype={self.subtype!r}, next_action={self.next_action!r})"
+        )
 
 
 @dictmodel
@@ -108,38 +119,32 @@ class GoToAction(Action):
     See ISO 32000-2:2020 § 12.6.4.2 "Go-To actions" for details.
     """
 
+    ACTION_SUBTYPE: ClassVar[ActionKind] = "GoTo"
+
+    @staticmethod
+    def _set_destination(value: DestType) -> PdfArray | NamedDestination:
+        if isinstance(value, Destination):
+            return PdfArray(value.data)
+        return value
+
+    @staticmethod
+    def _get_destination(value: PdfArray | NamedDestination) -> DestType:
+        if isinstance(value, PdfArray):
+            return Destination(value)
+        return cast(NamedDestination, value)
+
+    destination: DestType = field(
+        "D",
+        encoder=_set_destination,
+        decoder=_get_destination,
+    )
+    """The destination to jump to."""
+
     @classmethod
     def from_dict(cls, mapping: PdfDictionary) -> Self:
         action = cls(Destination())
         action.data = mapping.data
         return action
-
-    def __init__(
-        self, destination: DestType, next_action: list[Action] | Action | None = None
-    ) -> None:
-        super().__init__("GoTo", next_action)
-
-        self.destination = destination
-
-    @property
-    def destination(self) -> DestType:
-        """The destination to jump to."""
-        dest = self["D"]
-
-        if isinstance(dest, PdfArray):
-            return Destination(dest)
-
-        return cast(NamedDestination, self["D"])
-
-    @destination.setter
-    def destination(self, dest: DestType) -> None:
-        if isinstance(dest, Destination):
-            self["D"] = PdfArray(dest.data)
-        else:
-            self["D"] = dest
-
-    def __repr__(self) -> str:
-        return f"{self.__class__.__name__}(destination={self.destination!r})"
 
 
 @dictmodel
@@ -148,6 +153,8 @@ class URIAction(Action):
 
     See ISO 32000-2:2020 § 12.6.4.8 "URI actions" for details.
     """
+
+    ACTION_SUBTYPE: ClassVar[ActionKind] = "URI"
 
     uri: str = field("URI")
     """The uniform resource identifier (URI) to resolve."""
@@ -160,11 +167,3 @@ class URIAction(Action):
         action = cls("")
         action.data = mapping.data
         return action
-
-    def __init__(
-        self, uri: str, is_map: bool = False, next_action: list[Action] | Action | None = None
-    ) -> None:
-        super().__init__("URI", next_action)
-
-        self.uri = uri
-        self.is_map = is_map

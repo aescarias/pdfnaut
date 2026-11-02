@@ -185,7 +185,9 @@ def _is_classvar(type_: Any) -> bool:
 def create_accessors(cls, *, parent_init: bool = True, parent_repr: bool = True) -> list[Accessor]:
     accessors = []
 
-    for attr, type_ in get_type_hints(cls, include_extras=True).items():
+    for attr, type_ in get_type_hints(
+        cls, include_extras=True, localns={cls.__name__: cls}
+    ).items():
         if _is_classvar(type_):
             continue
 
