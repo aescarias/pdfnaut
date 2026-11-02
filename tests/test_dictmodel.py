@@ -1,5 +1,5 @@
 from enum import IntEnum
-from typing import Literal, Union
+from typing import Annotated, ClassVar, Literal, Union
 
 import pytest
 from typing_extensions import Self
@@ -156,3 +156,16 @@ def test_dictmodel_transform() -> None:
     bar = Bar(Color.RED)
     assert bar.color == Color.RED
     assert bar.data["Color"] == 1
+
+
+def test_dictmodel_classvar() -> None:
+    @dictmodel
+    class Point(PdfDictionary):
+        magic: ClassVar[int] = 10
+        super_magic: Annotated[ClassVar[str], "annotation"] = "Hello, world!"
+
+        x: int
+        y: int
+
+    # assert that only x and y were made accessors
+    assert len(getattr(Point, "__accessors__")) == 2

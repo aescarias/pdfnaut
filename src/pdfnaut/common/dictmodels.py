@@ -1,8 +1,8 @@
 from collections.abc import Callable
 from inspect import getattr_static
-from typing import Any, TypeVar, cast
+from typing import Any, ClassVar, TypeVar, cast, get_args, get_origin
 
-from typing_extensions import dataclass_transform, get_type_hints
+from typing_extensions import Annotated, dataclass_transform, get_type_hints
 
 from ..cos.objects.containers import PdfDictionary
 from .accessors import (
@@ -170,10 +170,25 @@ def build_repr(cls: type[T], repr_accessors: list[Accessor]):
     return _repr
 
 
+def _is_classvar(type_: Any) -> bool:
+    origin = get_origin(type_)
+    if origin is ClassVar:
+        return True
+    elif origin is Annotated:
+        wrapped, *_ = get_args(type_)
+        if get_origin(wrapped) is ClassVar:
+            return True
+
+    return False
+
+
 def create_accessors(cls, *, parent_init: bool = True, parent_repr: bool = True) -> list[Accessor]:
     accessors = []
 
     for attr, type_ in get_type_hints(cls, include_extras=True).items():
+        if _is_classvar(type_):
+            continue
+
         default = getattr_static(cls, attr, MISSING)
 
         if isinstance(default, Field):
