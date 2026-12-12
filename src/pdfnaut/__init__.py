@@ -19,6 +19,6 @@ __all__ = (
 )
 
 __name__ = "pdfnaut"
-__version__ = "0.13.0"
+__version__ = "0.14.0"
 __description__ = "Explore PDFs with ease"
 __license__ = "Apache-2.0"

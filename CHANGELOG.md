@@ -3,10 +3,11 @@
 
 This is the changelog for pdfnaut. Versions follow the scheme specified in the [Contributing Guide](./CONTRIBUTING.md#versioning). Dates are specified in YYYY-MM-DD format.
 
-## [unreleased]
+## [0.14.0] (2026-12-11)
 
 ### Additions
 
+- Python 3.15 support.
 - `PdfDocument` is now usable as a context manager.
 - New lexer/parser model in replacement of `PdfTokenizer`: `PdfLexer` and `PdfObjectParser`. This separates lexical analysis from PDF object parsing.
 - New reader/writer model in replacement of `PdfParser`: `PdfReader` and `PdfWriter`. This separates PDF document reading from PDF writing.
@@ -378,7 +379,8 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 
 The first release of pdfnaut. :tada:
 
-[unreleased]: https://github.com/aescarias/pdfnaut/compare/v0.13...HEAD
+<!-- [unreleased]: https://github.com/aescarias/pdfnaut/compare/v0.14...HEAD -->
+[0.14.0]: https://github.com/aescarias/pdfnaut/compare/v0.13...v0.14
 [0.13.0]: https://github.com/aescarias/pdfnaut/compare/v0.12...v0.13
 [0.12.0]: https://github.com/aescarias/pdfnaut/compare/v0.11.1...v0.12
 [0.11.1]: https://github.com/aescarias/pdfnaut/compare/v0.11...v0.11.1
