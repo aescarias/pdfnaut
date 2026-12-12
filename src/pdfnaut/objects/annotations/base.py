@@ -111,22 +111,22 @@ class Annotation(PdfDictionary):
     """A rectangle specifying the location of the annotation in the page."""
 
     contents: str | None = None
-    """The text contents that shall be displayed when the annotation is open or, if this
-    annotation kind does not display text, an alternate description of the annotation's 
-    contents."""
+    """The text contents displayed when the annotation is open or, if this annotation 
+    type does not display text, an alternative description of the annotation's contents."""
 
     name: str | None = field("NM", default=None)
     """An annotation name uniquely identifying the annotation among others in its page."""
 
     last_modified: str | None = field("M", default=None)
-    """The date and time the annotation was most recently modified. This value should
-    be a PDF date string but PDF processors are expected to accept and display a string
-    in any format."""
+    """The date and time the annotation was most recently modified.
+
+    This should be a valid PDF date string, though processors are expected to accept 
+    and display strings of any format."""
 
     language: str | None = field("Lang", default=None)
     """(PDF 2.0) A language identifier specifying the natural language for all 
     text in the annotation except where overridden by other explicit language 
-    specifications 
+    specifications.
     
     See ISO 32000-2:2020 § 14.9.2 "Natural language specification" for details.
     """
@@ -261,6 +261,33 @@ class AnnotationBorderStyle(PdfDictionary):
         border_style = cls()
         border_style.data = mapping.data
         return border_style
+
+
+class BorderEffectType(str, enum.Enum):
+    """The border effect type to be applied to an annotation."""
+
+    CLOUDY = "C"
+    """The annotation's border shall be drawn as a series of convex curved
+    line segments in a manner that resembles the appearance of a cloud."""
+
+    NONE = "S"
+    """No effect shall be applied; styling shall be determined by the 
+    annotation border style."""
+
+    def __str__(self) -> str:
+        return self.value
+
+
+@dictmodel
+class AnnotationBorderEffect(PdfDictionary):
+    """The border effect dictionary, as described in ISO 32000-2:2020 § 12.5.4 "Border styles"."""
+
+    type: BorderEffectType | None = field("S", default=None)
+    """The border effect that will be applied to the annotation."""
+
+    intensity: int = field("I", default=0)
+    """For :attr:`.BorderEffectType.CLOUDY`, the intensity of the effect, in the 
+    range of 0 to 2."""
 
 
 class AnnotationList(MutableSequence[Annotation]):

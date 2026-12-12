@@ -307,12 +307,12 @@ def dictmodel(
             namespace,
         )
 
-        if "__init__" not in cls.__dict__:
+        if init and "__init__" not in cls.__dict__:
             cls.__init__ = namespace["__init__"]
             cls.__init__.__name__ = "__init__"
             cls.__init__.__qualname__ = f"{cls.__qualname__}.__init__"
 
-        if "__repr__" not in cls.__dict__:
+        if repr_ and "__repr__" not in cls.__dict__:
             cls.__repr__ = repr_fn
             cls.__repr__.__name__ = "__repr__"
             cls.__repr__.__qualname__ = f"{cls.__qualname__}.__repr__"

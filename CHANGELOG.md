@@ -13,6 +13,7 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 - New content stream parser `ContentStreamParser` in replacement of `ContentStreamTokenizer`. The new parser emits inline images separately from PDF content stream operators.
 - Pass-through read/write of image stream filters `DCTDecode` (JPEG), `JPXDecode` (JPEG 2000), `CCITTFaxDecode`, and `JBIG2Decode`.
 - Stream encoding using predictor 15 (PNG optimum).
+- Ellipse annotations (`EllipseAnnotation`) and border effects (`AnnotationBorderEffect`).
 - Keyword-only argument support in dictmodels.
 - Class variable support in dictmodels.
 - Self-referential type hint support in dictmodels.
@@ -20,8 +21,8 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 ### Changes
 
 - The `PdfDocument` constructor now accepts buffer objects (`bytes`, `bytearray`, and `memoryview`), as well as filenames and file-like objects.
-- Make name objects, hex strings, and comments immutable.
-- `DeveloperExtension.url` is now required.
+- Name objects and hex strings are now immutable.
+- `DeveloperExtension.url` is now required (per PDF spec errata).
 - `Action.next_action` is now keyword-only.
 - Make the `ViewerPreferences` and `MarkInfo` constructors keyword-only
 - No longer parse PDF header on every incremental update parse.
@@ -34,6 +35,7 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 - Reject invalid escape sequences in name objects.
 - Reject duplicate or invalid keys in dictionaries.
 - Reject invalid object identifiers such as `-1 0 R`.
+- Raise `ValueError` instead of `NotImplementedError` on encountering unsupported union types or Annotated forms in dictmodel field definitions.
 
 ### Removals
 
@@ -53,6 +55,7 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 - Use original unfiltered row instead of already filtered row during PNG predictor encoding.
 - Normalize newlines in literal strings to `\n`.
 - Append pad digit when reading odd-length byte sequences in `ASCIIHexFilter.decode()`.
+- Honor `init` and `repr` arguments when provided to the `dictmodel` decorator.
 
 ## [0.13.0] (2026-08-07)
 

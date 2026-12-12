@@ -257,9 +257,15 @@ def lookup_accessor_by_field(field: Field) -> tuple[type[Accessor], dict[str, An
 def lookup_accessor_by_type(value_type: type) -> tuple[type[Accessor], dict[str, Any]]:
     if value_type is str:
         return TextStringAccessor, {}
-    elif value_type is datetime.datetime:
+
+    if value_type is datetime.datetime:
         return DateAccessor, {}
-    elif get_origin(value_type) is Annotated:
+
+    if _is_dictmodel(value_type):
+        return ModelAccessor, {"model": value_type}
+
+    origin = get_origin(value_type)
+    if origin is Annotated:
         type_, subtype, *_ = get_args(value_type)
 
         if isinstance(type_, TypeVar):
@@ -274,24 +280,25 @@ def lookup_accessor_by_type(value_type: type) -> tuple[type[Accessor], dict[str,
                 return TextStringAccessor, {}
             elif subtype.lower() == "name":
                 return NameAccessor, {}
-            else:
-                raise TypeError(f"{subtype!r} not a valid subtype for a string accessor")
 
-        raise NotImplementedError(f"accessor from annotated form {value_type!r} not implemented")
-    elif (origin := get_origin(value_type)) is UnionType or origin is Union:
+            raise TypeError(f"{subtype!r} not a valid subtype for a string accessor")
+
+        raise ValueError(f"accessor for annotated form {value_type!r} not supported")
+
+    if origin is UnionType or origin is Union:
         args = get_args(value_type)
-        assert len(args) >= 1
+        assert len(args) >= 1  # unions must have at least two types
 
         if len(args) > 2:
-            raise ValueError(f"cannot create accessor for type {value_type!r}")
+            raise ValueError(f"accessor for union of multiple types {value_type!r} not supported")
 
         if not issubclass(args[-1], type(None)):
-            raise NotImplementedError("only supported union form is T | None")
+            raise ValueError("accessor for union must be T | None.")
 
         return lookup_accessor_by_type(args[0])
-    elif get_origin(value_type) is Literal:
-        return NameAccessor, {}
-    elif _is_dictmodel(value_type):
-        return ModelAccessor, {"model": value_type}
 
+    if origin is Literal:
+        return NameAccessor, {}
+
+    # fallback accessor
     return StandardAccessor, {}

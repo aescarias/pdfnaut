@@ -4,9 +4,9 @@ from binascii import hexlify, unhexlify
 from codecs import BOM_UTF8, BOM_UTF16_BE
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Generic, TypeGuard, Union, cast
+from typing import TYPE_CHECKING, Generic, Union, cast
 
-from typing_extensions import Self, TypeVar
+from typing_extensions import Self, TypeIs, TypeVar
 
 from ...exceptions import PdfResolutionError
 
@@ -128,7 +128,7 @@ class PdfInlineImage:
     """The raw contents of the inline image."""
 
 
-def parse_text_string(encoded: PdfHexString | bytes) -> str:
+def parse_text_string(encoded: BytesLike) -> str:
     """Parses a text string as described in ISO 32000-2:2020 § 7.9.2.2 "Text string type".
 
     Text strings may either be encoded in PDFDocEncoding, UTF-16BE, or (PDF 2.0) UTF-8.
@@ -181,7 +181,7 @@ _R = TypeVar("_R", bound=PdfObject)
 BytesLike = PdfHexString | bytes
 
 
-def is_null_like(obj: PdfObject | None) -> TypeGuard[PdfNull | None]:
+def is_null_like(obj: PdfObject | None) -> TypeIs[PdfNull | None]:
     """Reports whether an object ``obj`` is the PDF null type or the Python ``None`` type."""
     return isinstance(obj, PdfNull) or obj is None
 
