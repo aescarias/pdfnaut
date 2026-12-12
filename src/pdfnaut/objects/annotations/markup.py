@@ -288,6 +288,10 @@ class _SquareCircleAnnotation(MarkupAnnotation):
         self.interior_color = interior_color
         self.border_style = border_style
 
+        # honor the post init used by the two classes to replace the subtype
+        if (post_init := getattr(self, "__post_init__", None)) is not None:
+            post_init()
+
 
 @dictmodel(init=False)
 class RectangleAnnotation(_SquareCircleAnnotation):
@@ -297,7 +301,7 @@ class RectangleAnnotation(_SquareCircleAnnotation):
     """
 
     def __post_init__(self) -> None:
-        self["Type"] = PdfName(b"Square")
+        self["Subtype"] = PdfName(b"Square")
 
 
 @dictmodel(init=False)
@@ -308,4 +312,4 @@ class EllipseAnnotation(_SquareCircleAnnotation):
     """
 
     def __post_init__(self) -> None:
-        self["Type"] = PdfName(b"Circle")
+        self["Subtype"] = PdfName(b"Circle")

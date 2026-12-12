@@ -3,6 +3,12 @@
 
 This is the changelog for pdfnaut. Versions follow the scheme specified in the [Contributing Guide](./CONTRIBUTING.md#versioning). Dates are specified in YYYY-MM-DD format.
 
+## [unreleased]
+
+### Fixes
+
+- Ellipse annotations now receive the correct annotation subtype.
+
 ## [0.14.0] (2026-12-11)
 
 ### Additions
@@ -379,7 +385,7 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 
 The first release of pdfnaut. :tada:
 
-<!-- [unreleased]: https://github.com/aescarias/pdfnaut/compare/v0.14...HEAD -->
+[unreleased]: https://github.com/aescarias/pdfnaut/compare/v0.14...HEAD
 [0.14.0]: https://github.com/aescarias/pdfnaut/compare/v0.13...v0.14
 [0.13.0]: https://github.com/aescarias/pdfnaut/compare/v0.12...v0.13
 [0.12.0]: https://github.com/aescarias/pdfnaut/compare/v0.11.1...v0.12
