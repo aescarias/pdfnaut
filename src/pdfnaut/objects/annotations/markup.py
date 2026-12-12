@@ -227,8 +227,8 @@ class LineAnnotation(MarkupAnnotation):
     def __init__(
         self,
         rect: Iterable[float],
-        p1: tuple[int, int],
-        p2: tuple[int, int],
+        p1: tuple[float, float],
+        p2: tuple[float, float],
         line_endings: tuple[LineEndingStyle, LineEndingStyle] | None = None,
         contents: str | None = None,
         name: str | None = None,

@@ -282,7 +282,22 @@ class BorderEffectType(str, enum.Enum):
 class AnnotationBorderEffect(PdfDictionary):
     """The border effect dictionary, as described in ISO 32000-2:2020 § 12.5.4 "Border styles"."""
 
-    type: BorderEffectType | None = field("S", default=None)
+    @staticmethod
+    def _get_type(type_name: PdfName) -> BorderEffectType | str:
+        name = cast(PdfName, type_name).value.decode()
+
+        if name in list(BorderEffectType):
+            return BorderEffectType(name)
+
+        return name
+
+    @staticmethod
+    def _set_type(type_: BorderEffectType | str) -> PdfName:
+        return PdfName(type_.encode())
+
+    type: BorderEffectType | str | None = field(
+        "S", default=None, encoder=_set_type, decoder=_get_type
+    )
     """The border effect that will be applied to the annotation."""
 
     intensity: int = field("I", default=0)

@@ -8,6 +8,8 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 ### Fixes
 
 - Ellipse annotations now receive the correct annotation subtype.
+- `border_effect` property in `EllipseAnnotation` and `RectangleAnnotation` now usable.
+- Fix incorrect type hint of `LineAnnotation` `p1` and `p2` attributes.
 
 ## [0.14.0] (2026-12-11)
 
