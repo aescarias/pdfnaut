@@ -74,10 +74,9 @@ class LinkAnnotation(Annotation):
         *,
         indirect_ref: PdfReference | None = None,
     ) -> Self:
-        dictionary = cls([0, 0, 0, 0], "", "", indirect_ref=indirect_ref)
-        dictionary.data = mapping.data
-
-        return dictionary
+        annot = cls([0, 0, 0, 0], "", "", indirect_ref=indirect_ref)
+        annot._raw = mapping
+        return annot
 
     def __init__(
         self,
@@ -97,7 +96,7 @@ class LinkAnnotation(Annotation):
     @property
     def action(self) -> Action | None:
         """The action that shall be performed when the link annotation is triggered."""
-        act = self.get("A")
+        act = self._raw.get("A")
         if is_null_like(act):
             return
 
@@ -105,16 +104,16 @@ class LinkAnnotation(Annotation):
         return action_into(act)
 
     @action.setter
-    def action(self, act: Action | None) -> None:
-        if act is None:
-            self.pop("A", None)
+    def action(self, action: Action | None) -> None:
+        if action is None:
+            self._raw.pop("A", None)
         else:
-            self["A"] = PdfDictionary(act.data)
+            self._raw["A"] = action._raw
 
     @property
     def destination(self) -> DestType | None:
         """The destination that shall be displayed when the link annotation is triggered."""
-        dest = self.get("Dest")
+        dest = self._raw.get("Dest")
         if is_null_like(dest):
             return
 
@@ -126,15 +125,15 @@ class LinkAnnotation(Annotation):
     @destination.setter
     def destination(self, dest: DestType | None = None) -> None:
         if dest is None:
-            self.pop("Dest", None)
+            self._raw.pop("Dest", None)
         else:
-            self["Dest"] = dest
+            self._raw["Dest"] = dest
 
     @property
     def border_style(self) -> AnnotationBorderStyle | None:
         """The border style specifying the line width and dash pattern
         that shall be used when drawing the annotation outline."""
-        border_style = self.get("BS")
+        border_style = self._raw.get("BS")
         if is_null_like(border_style):
             return
 
@@ -144,6 +143,6 @@ class LinkAnnotation(Annotation):
     @border_style.setter
     def border_style(self, style: AnnotationBorderStyle | None) -> None:
         if style is None:
-            self.pop("BS", None)
+            self._raw.pop("BS", None)
         else:
-            self["BS"] = PdfDictionary(style.data)
+            self._raw["BS"] = style._raw

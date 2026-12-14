@@ -33,16 +33,16 @@ def test_read_outlines() -> None:
 def test_insert_pages_to_new_doc() -> None:
     with PdfDocument.new() as pdf:
         page1 = Page(size=(595, 842))
-        page1["Ident"] = b"It is me!"
+        page1._raw["Ident"] = b"It is me!"
 
         page2 = Page(size=(595, 842))
-        page2["Ident"] = b"I'm another page!"
+        page2._raw["Ident"] = b"I'm another page!"
 
         pdf.pages.insert(0, page1)
         pdf.pages.insert(0, page2)
 
-        assert pdf.pages[0]["Ident"] == page2["Ident"]
-        assert pdf.pages[1]["Ident"] == page1["Ident"]
+        assert pdf.pages[0]._raw["Ident"] == page2._raw["Ident"]
+        assert pdf.pages[1]._raw["Ident"] == page1._raw["Ident"]
 
 
 def test_add_pages_to_doc_with_flat_tree() -> None:
@@ -102,7 +102,7 @@ def test_replace_page() -> None:
     with PdfDocument("tests/docs/pdf-with-page-tree.pdf") as pdf:
         prev_page = pdf.pages[0]
         new_page = Page(size=(612.4, 791))
-        new_page["Ident"] = b"It is me!"
+        new_page._raw["Ident"] = b"It is me!"
 
         pdf.pages[0] = new_page
 

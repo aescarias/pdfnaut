@@ -24,10 +24,9 @@ from ..cos.objects.base import (
     is_null_like,
     parse_text_string,
 )
-from ..cos.objects.containers import PdfDictionary
 
 if TYPE_CHECKING:
-    from .dictmodels import Field
+    from .dictmodels import Field, PdfModel
 
 
 class _MISSING_TYPE:
@@ -48,9 +47,9 @@ class Accessor(Protocol):
     field: Field
 
     def __init__(self, field: Field) -> None: ...
-    def __get__(self, obj: PdfDictionary, objtype: Any | None = None) -> Any: ...
-    def __set__(self, obj: PdfDictionary, value: Any) -> None: ...
-    def __delete__(self, obj: PdfDictionary) -> None: ...
+    def __get__(self, obj: PdfModel, objtype: Any | None = None) -> Any: ...
+    def __set__(self, obj: PdfModel, value: Any) -> None: ...
+    def __delete__(self, obj: PdfModel) -> None: ...
 
 
 class StandardAccessor:
@@ -64,25 +63,25 @@ class StandardAccessor:
     def __init__(self, field: Field) -> None:
         self.field = field
 
-    def __get__(self, obj: PdfDictionary, objtype: Any | None = None) -> PdfObject:
+    def __get__(self, obj: PdfModel, objtype: Any | None = None) -> PdfObject:
         assert (ty := self.field.type_) is not None
 
         if not callable(ty):
             ty = lambda x: x  # noqa: E731 -- shorter
 
         if self.field.default is MISSING:
-            return ty(obj[self.field.key])
+            return ty(obj._raw[self.field.key])
 
-        return ty(obj.get(self.field.key, self.field.default))
+        return ty(obj._raw.get(self.field.key, self.field.default))
 
-    def __set__(self, obj: PdfDictionary, value: PdfObject | None) -> None:
+    def __set__(self, obj: PdfModel, value: PdfObject | None) -> None:
         if value is None:
             return self.__delete__(obj)
 
-        obj[self.field.key] = value
+        obj._raw[self.field.key] = value
 
-    def __delete__(self, obj: PdfDictionary) -> None:
-        obj.pop(self.field.key, None)
+    def __delete__(self, obj: PdfModel) -> None:
+        obj._raw.pop(self.field.key, None)
 
 
 class NameAccessor:
@@ -91,27 +90,27 @@ class NameAccessor:
     def __init__(self, field: Field) -> None:
         self.field = field
 
-    def __get__(self, obj: PdfDictionary, objtype: Any | None = None) -> str | None:
+    def __get__(self, obj: PdfModel, objtype: Any | None = None) -> str | None:
         if self.field.default is MISSING:
-            return cast(PdfName, obj[self.field.key]).value.decode()
+            return cast(PdfName, obj._raw[self.field.key]).value.decode()
 
         if self.field.default is None:
             default = None
         else:
             default = PdfName(self.field.default.encode())
 
-        name = obj.get(self.field.key, default)
+        name = obj._raw.get(self.field.key, default)
         if isinstance(name, PdfName):
             return name.value.decode()
 
-    def __set__(self, obj: PdfDictionary, value: str | None) -> None:
+    def __set__(self, obj: PdfModel, value: str | None) -> None:
         if value is None:
             return self.__delete__(obj)
 
-        obj[self.field.key] = PdfName(value.encode())
+        obj._raw[self.field.key] = PdfName(value.encode())
 
-    def __delete__(self, obj: PdfDictionary) -> None:
-        obj.pop(self.field.key, None)
+    def __delete__(self, obj: PdfModel) -> None:
+        obj._raw.pop(self.field.key, None)
 
 
 class TextStringAccessor:
@@ -123,22 +122,22 @@ class TextStringAccessor:
     def __init__(self, field: Field) -> None:
         self.field = field
 
-    def __get__(self, obj: PdfDictionary, objtype: Any | None = None) -> str | None:
-        value = obj.get(self.field.key)
+    def __get__(self, obj: PdfModel, objtype: Any | None = None) -> str | None:
+        value = obj._raw.get(self.field.key)
         if not is_null_like(value):
             value = cast("PdfHexString | bytes", value)
             return parse_text_string(value)
 
         return self.field.default
 
-    def __set__(self, obj: PdfDictionary, value: str | None) -> None:
+    def __set__(self, obj: PdfModel, value: str | None) -> None:
         if value is None:
             return self.__delete__(obj)
 
-        obj[self.field.key] = encode_text_string(value)
+        obj._raw[self.field.key] = encode_text_string(value)
 
-    def __delete__(self, obj: PdfDictionary) -> None:
-        obj.pop(self.field.key, None)
+    def __delete__(self, obj: PdfModel) -> None:
+        obj._raw.pop(self.field.key, None)
 
 
 class DateAccessor:
@@ -147,7 +146,7 @@ class DateAccessor:
     def __init__(self, field: Field) -> None:
         self.field = field
 
-    def __get__(self, obj: PdfDictionary, objtype: Any | None = None) -> datetime.datetime | None:
+    def __get__(self, obj: PdfModel, objtype: Any | None = None) -> datetime.datetime | None:
         text = TextStringAccessor(self.field).__get__(obj)
 
         if text is not None:
@@ -155,14 +154,14 @@ class DateAccessor:
 
         return self.field.default
 
-    def __set__(self, obj: PdfDictionary, value: datetime.datetime | None) -> None:
+    def __set__(self, obj: PdfModel, value: datetime.datetime | None) -> None:
         if value is None:
             return self.__delete__(obj)
 
         TextStringAccessor(self.field).__set__(obj, encode_iso8824(value))
 
-    def __delete__(self, obj: PdfDictionary) -> None:
-        obj.pop(self.field.key, None)
+    def __delete__(self, obj: PdfModel) -> None:
+        obj._raw.pop(self.field.key, None)
 
 
 class ModelAccessor:
@@ -172,25 +171,24 @@ class ModelAccessor:
     def __init__(self, field: Field) -> None:
         self.field = field
 
-    def __get__(self, obj: PdfDictionary, objtype: Any | None = None) -> PdfObject | None:
+    def __get__(self, obj: PdfModel, objtype: Any | None = None) -> PdfObject | None:
         metadata = self.field.metadata or {}
 
         model = metadata["model"]
         if self.field.default is MISSING:
-            return model.from_dict(obj[self.field.key])
+            return model.from_dict(obj._raw[self.field.key])
 
-        value = obj.get(self.field.key, self.field.default)
+        value = obj._raw.get(self.field.key, self.field.default)
         return model.from_dict(value) if value is not None else None
 
-    def __set__(self, obj: PdfDictionary, value: PdfObject | None) -> None:
+    def __set__(self, obj: PdfModel, value: PdfModel | None) -> None:
         if value is None:
             return self.__delete__(obj)
 
-        value = cast(PdfDictionary, value)
-        obj[self.field.key] = PdfDictionary(value.data)
+        obj._raw[self.field.key] = value._raw
 
-    def __delete__(self, obj: PdfDictionary) -> None:
-        obj.pop(self.field.key, None)
+    def __delete__(self, obj: PdfModel) -> None:
+        obj._raw.pop(self.field.key, None)
 
 
 class TransformAccessor:
@@ -200,30 +198,31 @@ class TransformAccessor:
     def __init__(self, field: Field) -> None:
         self.field = field
 
-    def __get__(self, obj: PdfDictionary, objtype: Any | None = None) -> PdfObject:
+    def __get__(self, obj: PdfModel, objtype: Any | None = None) -> PdfObject:
         assert self.field.encoder is not None and self.field.decoder is not None
 
         if self.field.default is MISSING:
-            return self.field.decoder(obj[self.field.key])
+            return self.field.decoder(obj._raw[self.field.key])
 
-        value = obj.get(self.field.key)
+        value = obj._raw.get(self.field.key)
         if is_null_like(value):
             return self.field.default
 
         return self.field.decoder(value)
 
-    def __set__(self, obj: PdfDictionary, value: PdfObject | None) -> None:
+    def __set__(self, obj: PdfModel, value: PdfObject | None) -> None:
         if value is None:
             return self.__delete__(obj)
 
         assert self.field.encoder is not None
-        obj[self.field.key] = self.field.encoder(value)
+        obj._raw[self.field.key] = self.field.encoder(value)
 
-    def __delete__(self, obj: PdfDictionary) -> None:
-        obj.pop(self.field.key, None)
+    def __delete__(self, obj: PdfModel) -> None:
+        obj._raw.pop(self.field.key, None)
 
 
 def _is_string_type(value: Any) -> bool:
+    """Reports whether ``value`` is a subclass of :class:`str` or a string literal type."""
     # string handling
     if isinstance(value, type) and issubclass(value, str):
         return True
@@ -236,12 +235,8 @@ def _is_string_type(value: Any) -> bool:
 
 
 def _is_dictmodel(model: type[Any]) -> bool:
-    return (
-        hasattr(model, "__bases__")
-        and PdfDictionary in model.__bases__
-        and hasattr(model, "__accessors__")
-        and hasattr(model, "from_dict")
-    )
+    """Reports whether ``model`` is a dictmodel."""
+    return hasattr(model, "__accessors__") and hasattr(model, "from_dict")
 
 
 def lookup_accessor_by_field(field: Field) -> tuple[type[Accessor], dict[str, Any]]:

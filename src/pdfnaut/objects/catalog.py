@@ -3,7 +3,7 @@ from typing import Annotated, Literal, cast
 
 from typing_extensions import Self
 
-from ..common.dictmodels import defaultize, dictmodel, field
+from ..common.dictmodels import PdfModel, dictmodel, field
 from ..cos.objects.base import PdfName
 from ..cos.objects.containers import PdfArray, PdfDictionary
 
@@ -83,7 +83,7 @@ class UserAccessPermissions(enum.IntFlag):
 
 
 @dictmodel(kw_only=True)
-class ViewerPreferences(PdfDictionary):
+class ViewerPreferences(PdfModel):
     """The viewer preferences dictionary specifying the way a PDF viewer shall
     display a document on the screen.
 
@@ -220,14 +220,13 @@ class ViewerPreferences(PdfDictionary):
 
     @classmethod
     def from_dict(cls, mapping: PdfDictionary) -> Self:
-        dictionary = cls()
-        dictionary.data = mapping.data
-
-        return dictionary
+        prefs = cls()
+        prefs._raw = mapping
+        return prefs
 
 
 @dictmodel
-class DeveloperExtension(PdfDictionary):
+class DeveloperExtension(PdfModel):
     """An entry in an extension dictionary.
 
     See ISO 32000-2:2020 § 7.12.3 "Developer extensions dictionary" for details.
@@ -253,13 +252,12 @@ class DeveloperExtension(PdfDictionary):
 
     @classmethod
     def from_dict(cls, mapping: PdfDictionary) -> Self:
-        dictionary = defaultize(cls)
-        dictionary.data = mapping.data
+        extension = cls("", 0, "")
+        extension._raw = mapping
+        return extension
 
-        return dictionary
 
-
-class ExtensionMap(PdfDictionary):
+class ExtensionMap(PdfModel):
     """A map defining developer extensions in a document.
 
     See ISO 32000-2:2020 § 7.12 "Extensions dictionary" for details.
@@ -267,13 +265,11 @@ class ExtensionMap(PdfDictionary):
 
     @classmethod
     def from_dict(cls, mapping: PdfDictionary) -> Self:
-        dictionary = cls()
-        dictionary.data = mapping.data
+        ext_map = cls()
+        ext_map._raw = mapping
+        return ext_map
 
-        return dictionary
-
-    # NOTE: This could be replaced by __getitem__, but since this returns a list
-    # and not PdfArray, it fails the type requirement set by PdfDictionary.
+    # TODO: Replace with __getitem__, now that ExtensionMap doesn't inherit from PdfDictionary.
     def query(self, key: str) -> DeveloperExtension | list[DeveloperExtension]:
         """Returns a developer-defined extension (or a sequence of them) for
         a base prefix ``key``."""
@@ -281,7 +277,7 @@ class ExtensionMap(PdfDictionary):
         if key == "Type":
             raise ValueError("not a valid extension name")
 
-        extension = self[key]
+        extension = self._raw[key]
         if isinstance(extension, PdfArray):
             return [DeveloperExtension.from_dict(cast(PdfDictionary, ext)) for ext in extension]
 
@@ -289,7 +285,7 @@ class ExtensionMap(PdfDictionary):
 
 
 @dictmodel(kw_only=True)
-class MarkInfo(PdfDictionary):
+class MarkInfo(PdfModel):
     """Information relevant to specialized uses of structured PDF documents.
 
     See ISO 32000-2:2020 § 14.7 "Logical structure" for details.
@@ -315,7 +311,6 @@ class MarkInfo(PdfDictionary):
 
     @classmethod
     def from_dict(cls, mapping: PdfDictionary) -> Self:
-        dictionary = cls()
-        dictionary.data = mapping.data
-
-        return dictionary
+        info = cls()
+        info._raw = mapping
+        return info

@@ -223,7 +223,7 @@ class PdfDocument:
 
     @doc_info.setter
     def doc_info(self, value: Info | None) -> None:
-        self._set_dict_attribute(self.trailer, "Info", value)
+        self._set_dict_attribute(self.trailer, "Info", value._raw if value is not None else None)
 
     @property
     def pdf_version(self) -> str:
@@ -432,7 +432,9 @@ class PdfDocument:
 
     @viewer_preferences.setter
     def viewer_preferences(self, value: ViewerPreferences | None) -> None:
-        self._set_dict_attribute(self.catalog, "ViewerPreferences", value)
+        self._set_dict_attribute(
+            self.catalog, "ViewerPreferences", value._raw if value is not None else None
+        )
 
     @property
     def extensions(self) -> ExtensionMap | None:
@@ -489,7 +491,12 @@ class PdfDocument:
 
     @open_action.setter
     def open_action(self, action: DestType | Action | None) -> None:
-        self._set_dict_attribute(self.catalog, "OpenAction", action)
+        if isinstance(action, Action):
+            value = action._raw
+        else:
+            value = action
+
+        self._set_dict_attribute(self.catalog, "OpenAction", value)
 
     def _set_dict_attribute(
         self, dest: PdfDictionary, key: str, value: PdfObject | None, indirect: bool = True

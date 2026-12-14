@@ -86,10 +86,10 @@ class MarkupAnnotation(Annotation):
     @property
     def in_reply_to(self) -> Annotation | None:
         """The annotation that this annotation is in reply to."""
-        irt = self.get("IRT")
+        irt = self._raw.get("IRT")
 
         if not is_null_like(irt):
-            irt = cast(PdfReference, self.data["IRT"])
+            irt = cast(PdfReference, self._raw.data["IRT"])
             return annotation_into(irt.get(), indirect_ref=irt)
 
     @property
@@ -97,7 +97,7 @@ class MarkupAnnotation(Annotation):
         """The relationship or reply type between this annotation and the one
         in :attr:`.in_reply_to`."""
 
-        rt_name = self.get("RT")
+        rt_name = self._raw.get("RT")
         if is_null_like(rt_name):
             return
 
@@ -133,16 +133,11 @@ class TextAnnotation(MarkupAnnotation):
     """
 
     @classmethod
-    def from_dict(
-        cls,
-        mapping: PdfDictionary,
-        *,
-        indirect_ref: PdfReference | None = None,
-    ) -> Self:
-        dictionary = cls([0, 0, 0, 0], "", "", indirect_ref=indirect_ref)
-        dictionary.data = mapping.data
+    def from_dict(cls, mapping: PdfDictionary, *, indirect_ref: PdfReference | None = None) -> Self:
+        annot = cls([0, 0, 0, 0], "", "", indirect_ref=indirect_ref)
+        annot._raw = mapping
 
-        return dictionary
+        return annot
 
     def __init__(
         self,
@@ -191,7 +186,7 @@ class LineAnnotation(MarkupAnnotation):
         The value consists of two line endings for the first and second pair
         of coordinates, respectively.
         """
-        line_ends = self.get("LE")
+        line_ends = self._raw.get("LE")
         if is_null_like(line_ends):
             return (LineEndingStyle.NONE, LineEndingStyle.NONE)
 
@@ -204,13 +199,13 @@ class LineAnnotation(MarkupAnnotation):
     @line_endings.setter
     def line_endings(self, value: tuple[LineEndingStyle, LineEndingStyle] | None) -> None:
         if value is None:
-            self.data.pop("LE", None)
+            self._raw.pop("LE", None)
             return
 
         first_le = PdfName(value[0].encode())
         last_le = PdfName(value[1].encode())
 
-        self["LE"] = PdfArray([first_le, last_le])
+        self._raw["LE"] = PdfArray([first_le, last_le])
 
     @classmethod
     def from_dict(
@@ -219,10 +214,10 @@ class LineAnnotation(MarkupAnnotation):
         *,
         indirect_ref: PdfReference | None = None,
     ) -> Self:
-        dictionary = cls(rect=[0, 0, 0, 0], p1=(0, 0), p2=(0, 0), indirect_ref=indirect_ref)
-        dictionary.data = mapping.data
+        annot = cls(rect=[0, 0, 0, 0], p1=(0, 0), p2=(0, 0), indirect_ref=indirect_ref)
+        annot._raw = mapping
 
-        return dictionary
+        return annot
 
     def __init__(
         self,
@@ -301,7 +296,7 @@ class RectangleAnnotation(_SquareCircleAnnotation):
     """
 
     def __post_init__(self) -> None:
-        self["Subtype"] = PdfName(b"Square")
+        self._raw["Subtype"] = PdfName(b"Square")
 
 
 @dictmodel(init=False)
@@ -312,4 +307,4 @@ class EllipseAnnotation(_SquareCircleAnnotation):
     """
 
     def __post_init__(self) -> None:
-        self["Subtype"] = PdfName(b"Circle")
+        self._raw["Subtype"] = PdfName(b"Circle")

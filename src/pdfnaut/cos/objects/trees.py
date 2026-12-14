@@ -8,8 +8,8 @@ from ...common._utils import batched
 from .base import PdfHexString, PdfObject, into_bytes, is_null_like
 from .containers import PdfArray, PdfDictionary
 
-_K = TypeVar("_K", bound=PdfObject, default=PdfObject)
-_V = TypeVar("_V", bound=PdfObject, default=PdfObject)
+_K = TypeVar("_K")
+_V = TypeVar("_V")
 
 
 class _FlatMapping(Generic[_K, _V], MutableMapping[_K, _V]):

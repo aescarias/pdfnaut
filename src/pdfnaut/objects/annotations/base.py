@@ -4,7 +4,7 @@ from typing import Literal, cast, get_args, overload
 
 from typing_extensions import Self
 
-from pdfnaut.common.dictmodels import dictmodel, field
+from pdfnaut.common.dictmodels import PdfModel, dictmodel, field
 from pdfnaut.cos.objects.base import PdfName, PdfReference
 from pdfnaut.cos.objects.containers import PdfArray, PdfDictionary
 from pdfnaut.cos.reader import PdfReader
@@ -97,7 +97,7 @@ class AnnotationFlags(enum.IntFlag):
 
 
 @dictmodel(init=False)
-class Annotation(PdfDictionary):
+class Annotation(PdfModel):
     """An annotation associates an object such as a note, link, or multimedia element
     with a location on a page of a PDF document.
 
@@ -154,7 +154,7 @@ class Annotation(PdfDictionary):
         indirect_ref: PdfReference | None = None,
     ) -> Self:
         dictionary = cls("Text", [0, 0, 0, 0], "", "", indirect_ref=indirect_ref)
-        dictionary.data = mapping.data
+        dictionary._raw = mapping
 
         return dictionary
 
@@ -224,7 +224,7 @@ class BorderStyleType(str, enum.Enum):
 
 
 @dictmodel
-class AnnotationBorderStyle(PdfDictionary):
+class AnnotationBorderStyle(PdfModel):
     """The border style for the outline that surrounds an annotation.
 
     See ISO 32000-2:2020 § 12.5.4 "Border styles" for details.
@@ -259,7 +259,7 @@ class AnnotationBorderStyle(PdfDictionary):
     @classmethod
     def from_dict(cls, mapping: PdfDictionary) -> Self:
         border_style = cls()
-        border_style.data = mapping.data
+        border_style._raw = mapping
         return border_style
 
 
@@ -279,7 +279,7 @@ class BorderEffectType(str, enum.Enum):
 
 
 @dictmodel
-class AnnotationBorderEffect(PdfDictionary):
+class AnnotationBorderEffect(PdfModel):
     """The border effect dictionary, as described in ISO 32000-2:2020 § 12.5.4 "Border styles"."""
 
     @staticmethod
@@ -303,6 +303,12 @@ class AnnotationBorderEffect(PdfDictionary):
     intensity: int = field("I", default=0)
     """For :attr:`.BorderEffectType.CLOUDY`, the intensity of the effect, in the 
     range of 0 to 2."""
+
+    @classmethod
+    def from_dict(cls, mapping: PdfDictionary) -> Self:
+        effect = cls()
+        effect._raw = mapping
+        return effect
 
 
 class AnnotationList(MutableSequence[Annotation]):
@@ -404,10 +410,7 @@ class AnnotationList(MutableSequence[Annotation]):
             if self.pdf is None:
                 raise PdfWriteError("annotation list must belong to a pdf")
 
-            mapping = PdfDictionary(annot.data)
-            annot.indirect_ref = self.pdf.objects.add(mapping)
-            annot.data = mapping.data
-
+            annot.indirect_ref = self.pdf.objects.add(annot._raw)
             references.append(annot.indirect_ref)
 
         return references

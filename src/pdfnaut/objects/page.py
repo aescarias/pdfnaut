@@ -2,7 +2,7 @@ from typing import Literal, cast
 
 from typing_extensions import Self
 
-from ..common.dictmodels import dictmodel, field
+from ..common.dictmodels import PdfModel, dictmodel, field
 from ..cos.cstm_parser import ContentStreamParser
 from ..cos.objects.base import PdfName, PdfReference, is_null_like
 from ..cos.objects.containers import PdfArray, PdfDictionary
@@ -14,7 +14,7 @@ TabOrder = Literal["R", "C", "S", "A", "W"]
 
 
 @dictmodel(init=False)
-class Page(PdfDictionary):
+class Page(PdfModel):
     """A page in a PDF document (see ISO 32000-2:2020 § 7.7.3.3 "Page objects").
 
     Arguments:
@@ -101,10 +101,9 @@ class Page(PdfDictionary):
         pdf: PdfReader | None = None,
         indirect_ref: PdfReference | None = None,
     ) -> Self:
-        dictionary = cls(size=(0, 0), pdf=pdf, indirect_ref=indirect_ref)
-        dictionary.data = mapping.data
-
-        return dictionary
+        page = cls(size=(0, 0), pdf=pdf, indirect_ref=indirect_ref)
+        page._raw = mapping
+        return page
 
     def __init__(
         self,
@@ -118,8 +117,8 @@ class Page(PdfDictionary):
         self.pdf = pdf
         self.indirect_ref = indirect_ref
 
-        self["Type"] = PdfName(b"Page")
-        self["MediaBox"] = PdfArray([0, 0, *size])
+        self._raw["Type"] = PdfName(b"Page")
+        self._raw["MediaBox"] = PdfArray([0, 0, *size])
 
     def __repr__(self) -> str:
         return f"<{self.__class__.__name__} mediabox={self.mediabox!r} rotation={self.rotation!r}>"
@@ -127,7 +126,7 @@ class Page(PdfDictionary):
     @property
     def content_stream(self) -> ContentStreamParser | None:
         """An iterator over the instructions producing the contents of this page."""
-        contents = self.get("Contents")
+        contents = self._raw.get("Contents")
         if is_null_like(contents):
             return
 
@@ -144,7 +143,7 @@ class Page(PdfDictionary):
     def annotations(self) -> AnnotationList | None:
         """All annotations associated with this page. If a page does not specify
         a list of annotations, this field is none."""
-        annots = self.get("Annots")
+        annots = self._raw.get("Annots")
         if is_null_like(annots):
             return
 
@@ -153,4 +152,4 @@ class Page(PdfDictionary):
 
     def new_annotations(self) -> None:
         """Creates a new annotation list."""
-        self["Annots"] = PdfArray()
+        self._raw["Annots"] = PdfArray()

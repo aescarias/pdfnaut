@@ -4,7 +4,7 @@ from typing import Annotated, ClassVar, Literal, Union
 import pytest
 from typing_extensions import Self
 
-from pdfnaut.common.dictmodels import dictmodel, field
+from pdfnaut.common.dictmodels import PdfModel, dictmodel, field
 from pdfnaut.cos.objects import PdfArray, PdfDictionary, PdfName
 
 NumberingStyle = Literal["D", "R", "r", "A", "a"]
@@ -12,7 +12,7 @@ NumberingStyle = Literal["D", "R", "r", "A", "a"]
 
 def test_basic_dictmodel() -> None:
     @dictmodel()
-    class Point(PdfDictionary):
+    class Point(PdfModel):
         x: int
         y: int
         z: Union[int, None] = None
@@ -20,15 +20,15 @@ def test_basic_dictmodel() -> None:
     assert hasattr(Point, "__accessors__")
 
     p = Point(x=10, y=20)
-    assert p.data == {"X": 10, "Y": 20}
+    assert p._raw == {"X": 10, "Y": 20}
 
     p.z = -10
-    assert "Z" in p.data and p["Z"] == -10
+    assert "Z" in p._raw and p._raw["Z"] == -10
 
 
 def test_dictmodel_with_defaults() -> None:
     @dictmodel()
-    class PageLabelScheme(PdfDictionary):
+    class PageLabelScheme(PdfModel):
         style: Union[NumberingStyle, None] = field("S", default=None)
         prefix: Union[str, None] = field("P", default=None)
         start: int = field("St", default=1)
@@ -36,28 +36,29 @@ def test_dictmodel_with_defaults() -> None:
     scheme = PageLabelScheme(style="D")
     assert scheme.style == "D" and scheme.prefix is None and scheme.start == 1
 
-    scheme["St"] = 10
+    scheme._raw["St"] = 10
     assert scheme.start == 10
 
 
 def test_dictmodel_keyword_only_field() -> None:
     @dictmodel
-    class Config(PdfDictionary):
+    class Config(PdfModel):
         name: str
         enabled: bool = field(default=True, kw_only=True)
 
     config = Config("viewer", enabled=False)
 
-    assert config.data == {"Name": b"viewer", "Enabled": False}
+    assert config._raw == {"Name": b"viewer", "Enabled": False}
     assert config.enabled is False
 
     with pytest.raises(TypeError):
+        # done this way so the IDE doesn't throw an error
         getattr(Config, "__init__")(config, "viewer", False)
 
 
 def test_dictmodel_inherited_keyword_only_field() -> None:
     @dictmodel
-    class BaseConfig(PdfDictionary):
+    class BaseConfig(PdfModel):
         name: str = field(kw_only=True)
 
     @dictmodel
@@ -66,12 +67,12 @@ def test_dictmodel_inherited_keyword_only_field() -> None:
 
     config = ViewerConfig(True, name="viewer")
 
-    assert config.data == {"Name": b"viewer", "Enabled": True}
+    assert config._raw == {"Name": b"viewer", "Enabled": True}
 
 
 def test_dictmodel_default_factory() -> None:
     @dictmodel
-    class OutlineItem(PdfDictionary):
+    class OutlineItem(PdfModel):
         title: str = field("T")
         color: PdfArray[float] = field("C", default_factory=lambda: PdfArray([0, 0, 0]))
 
@@ -80,25 +81,25 @@ def test_dictmodel_default_factory() -> None:
     assert item_1.title == "Title" and item_1.color == PdfArray([0, 0, 0])
 
     item_2 = OutlineItem("Another Title", PdfArray([0.5, 0.5, 0.5]))
-    assert item_2.data["T"] == b"Another Title" and item_2.data["C"] == PdfArray([0.5, 0.5, 0.5])
+    assert item_2._raw["T"] == b"Another Title" and item_2._raw["C"] == PdfArray([0.5, 0.5, 0.5])
 
 
 def test_dictmodel_post_init() -> None:
     @dictmodel
-    class GeoCoordSystem(PdfDictionary):
+    class GeoCoordSystem(PdfModel):
         epsg: int | None = field("EPSG", default=None)
         wkt: str | None = field("WKT", default=None)
 
         def __post_init__(self) -> None:
-            self["Type"] = PdfName(b"GEOGCS")
+            self._raw["Type"] = PdfName(b"GEOGCS")
 
     gcs = GeoCoordSystem(epsg=4122)
-    assert gcs["EPSG"] == 4122 and gcs["Type"] == PdfName(b"GEOGCS")
+    assert gcs._raw["EPSG"] == 4122 and gcs._raw["Type"] == PdfName(b"GEOGCS")
 
 
 def test_inherited_dictmodel() -> None:
     @dictmodel()
-    class Point2D(PdfDictionary):
+    class Point2D(PdfModel):
         x: int
         y: int
 
@@ -107,39 +108,39 @@ def test_inherited_dictmodel() -> None:
         z: int
 
     p2 = Point2D(10, 20)
-    assert p2.data == {"X": 10, "Y": 20}
+    assert p2._raw == {"X": 10, "Y": 20}
 
     p3 = Point3D(10, 20, 30)
-    assert p3.data == {"X": 10, "Y": 20, "Z": 30}
+    assert p3._raw == {"X": 10, "Y": 20, "Z": 30}
 
 
 def test_dictmodel_model() -> None:
     @dictmodel
-    class Foo(PdfDictionary):
+    class Foo(PdfModel):
         bar: int
         baz: int
 
         @classmethod
         def from_dict(cls, mapping: PdfDictionary) -> Self:
             foo = cls(0, 0)
-            foo.data = mapping.data
+            foo._raw = mapping
             return foo
 
     @dictmodel
-    class FooWrap(PdfDictionary):
+    class FooWrap(PdfModel):
         foo: Foo
 
         @classmethod
         def from_dict(cls, mapping: PdfDictionary) -> Self:
             wrap = cls(Foo(0, 0))
-            wrap.data = mapping.data
+            wrap._raw = mapping
             return wrap
 
     foo = Foo(bar=10, baz=20)
     wrap = FooWrap(foo)
 
     assert wrap.foo == foo
-    assert wrap.data["Foo"] == foo.data
+    assert wrap._raw["Foo"] == foo._raw
 
 
 def test_dictmodel_transform() -> None:
@@ -150,17 +151,17 @@ def test_dictmodel_transform() -> None:
         BLUE = 3
 
     @dictmodel
-    class Bar(PdfDictionary):
+    class Bar(PdfModel):
         color: Color = field(encoder=int, decoder=Color)
 
     bar = Bar(Color.RED)
     assert bar.color == Color.RED
-    assert bar.data["Color"] == 1
+    assert bar._raw["Color"] == 1
 
 
 def test_dictmodel_classvar() -> None:
     @dictmodel
-    class Point(PdfDictionary):
+    class Point(PdfModel):
         magic: ClassVar[int] = 10
         super_magic: Annotated[ClassVar[str], "annotation"] = "Hello, world!"
 

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, cast
 from typing_extensions import Self
 
 from pdfnaut.common._utils import decimal_to_letter, decimal_to_roman, ensure
-from pdfnaut.common.dictmodels import dictmodel, field
+from pdfnaut.common.dictmodels import PdfModel, dictmodel, field
 from pdfnaut.cos.objects.base import PdfName, PdfObject, is_null_like
 from pdfnaut.cos.objects.containers import PdfArray, PdfDictionary
 from pdfnaut.cos.objects.trees import NumberTree
@@ -38,7 +38,7 @@ class PageNumberingStyle(str, enum.Enum):
 
 
 @dictmodel
-class PageLabelRange(PdfDictionary):
+class PageLabelRange(PdfModel):
     """A page labelling range describing how page labels are displayed for a consecutive
     range of pages. See ISO 32000-2:2020 § 12.4.2 "Page labels and indices" for details."""
 
@@ -76,7 +76,7 @@ class PageLabelRange(PdfDictionary):
     @classmethod
     def from_dict(cls, mapping: PdfDictionary) -> Self:
         label = cls()
-        label.data = mapping.data
+        label._raw = mapping
         return label
 
     def get_label(self, index: int) -> str:
@@ -126,7 +126,7 @@ class PageLabelTree(NumberTree[PageLabelRange]):
         return PageLabelRange.from_dict(value)
 
     def _into_input_value(self, value: PageLabelRange) -> PdfObject:
-        return PdfDictionary(value.data)
+        return PdfDictionary(value._raw)
 
     def _set_items(self, items: PdfArray[PdfObject] | None) -> None:
         labels = self._pdf.catalog.get("PageLabels")

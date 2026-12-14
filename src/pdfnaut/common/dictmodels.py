@@ -16,6 +16,13 @@ from .accessors import (
 _T = TypeVar("_T")
 
 
+class PdfModel:
+    _raw: PdfDictionary
+
+    def __init__(self) -> None:
+        self._raw = PdfDictionary()
+
+
 class Field:
     def __init__(
         self,
@@ -188,7 +195,7 @@ def create_accessors(cls, *, parent_init: bool = True, parent_repr: bool = True)
     for attr, type_ in get_type_hints(
         cls, include_extras=True, localns={cls.__name__: cls}
     ).items():
-        if _is_classvar(type_):
+        if attr == "_raw" or _is_classvar(type_):
             continue
 
         default = getattr_static(cls, attr, MISSING)
@@ -232,8 +239,8 @@ def dictmodel(
     _cls: type[_T] | None = None, *, init: bool = True, repr_: bool = True, kw_only: bool = False
 ):
     def wrapper(cls: type[_T]) -> type[_T]:
-        if not issubclass(cls, PdfDictionary):
-            raise TypeError("cls must be a subclass of PdfDictionary")
+        # if not issubclass(cls, PdfDictionary):
+        #     raise TypeError("cls must be a subclass of PdfDictionary")
 
         accessors = create_accessors(cls, parent_init=init, parent_repr=repr_)
 

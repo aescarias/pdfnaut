@@ -291,10 +291,10 @@ class PageList(MutableSequence[Page]):
         if page.indirect_ref is not None:
             # page has an indirect ref, assume page comes from different
             # document and create copy.
-            added_page = clone_into_document(self._pdf, page, ignore_keys=["Parent"])
+            added_page = clone_into_document(self._pdf, page._raw, ignore_keys=["Parent"])
         else:
             # no indirect reference, assume new page and create copy.
-            added_page = copy_object(page)
+            added_page = copy_object(page._raw)
 
         added_page = cast(PdfDictionary, added_page)
         added_page.pop("Parent", None)
@@ -306,7 +306,7 @@ class PageList(MutableSequence[Page]):
         if page.indirect_ref is None:
             page.pdf = self._pdf
             page.indirect_ref = page_ref
-            page.data = added_page.data
+            page._raw = added_page._raw
             return page
 
         return added_page
@@ -320,7 +320,7 @@ class PageList(MutableSequence[Page]):
         tree["Kids"].insert(tree_index, page.indirect_ref)
         tree["Count"] += 1
 
-        page["Parent"] = tree_ref
+        page._raw["Parent"] = tree_ref
 
         parent = tree
         while (parent := parent.get("Parent")) is not None:

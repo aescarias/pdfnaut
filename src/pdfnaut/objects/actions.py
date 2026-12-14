@@ -4,7 +4,7 @@ from typing import Annotated, ClassVar, Literal, cast
 
 from typing_extensions import Self
 
-from pdfnaut.common.dictmodels import dictmodel, field
+from pdfnaut.common.dictmodels import PdfModel, dictmodel, field
 from pdfnaut.cos.objects.base import PdfName
 from pdfnaut.cos.objects.containers import PdfArray, PdfDictionary
 from pdfnaut.objects.destinations import Destination, DestType, NamedDestination
@@ -48,7 +48,7 @@ def action_into(mapping: PdfDictionary) -> Action:
 
 
 @dictmodel
-class Action(PdfDictionary):
+class Action(PdfModel):
     """An action instructs the PDF reader to perform an action such as opening an
     application, going to a page in the document, or playing a sound, when activating
     an annotation or outline item.
@@ -62,9 +62,9 @@ class Action(PdfDictionary):
     @staticmethod
     def _set_next_action(value: list[Action] | Action) -> PdfArray | PdfDictionary:
         if isinstance(value, Action):
-            return PdfDictionary(value.data)
+            return value._raw
 
-        return PdfArray([PdfDictionary(action.data) for action in value])
+        return PdfArray([action._raw for action in value])
 
     @staticmethod
     def _get_next_action(
@@ -89,7 +89,7 @@ class Action(PdfDictionary):
     @classmethod
     def from_dict(cls, mapping: PdfDictionary) -> Self:
         action = cls()
-        action.data = mapping.data
+        action._raw = mapping
         return action
 
     def __init__(
@@ -143,7 +143,7 @@ class GoToAction(Action):
     @classmethod
     def from_dict(cls, mapping: PdfDictionary) -> Self:
         action = cls(Destination())
-        action.data = mapping.data
+        action._raw = mapping
         return action
 
 
@@ -165,5 +165,5 @@ class URIAction(Action):
     @classmethod
     def from_dict(cls, mapping: PdfDictionary) -> Self:
         action = cls("")
-        action.data = mapping.data
+        action._raw = mapping
         return action

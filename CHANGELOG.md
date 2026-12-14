@@ -3,6 +3,12 @@
 
 This is the changelog for pdfnaut. Versions follow the scheme specified in the [Contributing Guide](./CONTRIBUTING.md#versioning). Dates are specified in YYYY-MM-DD format.
 
+## [unreleased]
+
+### Changes
+
+- PDF objects no longer inherit from `PdfDictionary`. Accessing the underlying dictionary can be done via the `_raw` attribute.
+
 ## [0.14.1] (2026-12-12)
 
 ### Fixes
@@ -387,7 +393,7 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 
 The first release of pdfnaut. :tada:
 
-<!-- [unreleased]: https://github.com/aescarias/pdfnaut/compare/v0.14.1...HEAD -->
+[unreleased]: https://github.com/aescarias/pdfnaut/compare/v0.14.1...HEAD
 [0.14.1]: https://github.com/aescarias/pdfnaut/compare/v0.14...v0.14.1
 [0.14.0]: https://github.com/aescarias/pdfnaut/compare/v0.13...v0.14
 [0.13.0]: https://github.com/aescarias/pdfnaut/compare/v0.12...v0.13
