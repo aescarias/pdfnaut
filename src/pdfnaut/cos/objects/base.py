@@ -3,7 +3,7 @@ from __future__ import annotations
 from binascii import hexlify, unhexlify
 from codecs import BOM_UTF8, BOM_UTF16_BE
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Generic, Union, cast
 
 from typing_extensions import Self, TypeIs, TypeVar
@@ -67,7 +67,7 @@ class PdfHexString:
 T = TypeVar("T", bound="PdfObject")
 
 
-@dataclass
+@dataclass(frozen=True)
 class PdfReference(Generic[T]):
     """A reference to a PDF indirect object (see ISO 32000-2:2020 § 7.3.10 "Indirect objects")."""
 
@@ -77,24 +77,20 @@ class PdfReference(Generic[T]):
     generation: int
     """The generation of the object being referenced."""
 
-    def __post_init__(self) -> None:
-        self._resolver: ObjectGetter | None = None
+    _resolver: ObjectGetter | None = field(default=None, compare=False, hash=False, repr=False)
 
     def with_resolver(self, resolver: ObjectGetter) -> Self:
-        """Sets a resolution method ``resolver`` for this reference."""
-        self._resolver = resolver
-        return self
+        """Returns a copy of this reference that resolves through ``resolver``."""
+        return replace(self, _resolver=resolver)
 
     def get(self) -> T:
-        """Returns the object this reference points to. If unable to resolve,
-        returns :exc:`.PdfResolutionError`"""
-        if self._resolver:
+        """Returns the object this reference points to."""
+        if self._resolver is not None:
             return self._resolver(self)
 
-        raise PdfResolutionError("No resolution method available.")
-
-    def __hash__(self) -> int:
-        return hash((self.__class__, self.object_number, self.generation))
+        raise PdfResolutionError(
+            f"cannot resolve {self.object_number!r} {self.generation!r} R to object."
+        )
 
     def __str__(self) -> str:
         return f"{self.object_number} {self.generation} R"
@@ -105,7 +101,7 @@ Operand = Union[
 ]
 
 
-@dataclass
+@dataclass(frozen=True)
 class PdfOperator:
     """A PDF operator within a content stream (see ISO 32000-2:2020 § 7.8.2 "Content streams")."""
 

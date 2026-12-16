@@ -34,11 +34,8 @@ class PdfDictionary(UserDict[DictKey, DictVal]):
 
         return cast(DictVal, item)
 
-    def __setitem__(self, key: DictKey, value: DictVal | PdfReference[DictVal]) -> None:
+    def __setitem__(self, key: DictKey, value: DictVal) -> None:
         self.data[key] = cast(DictVal, value)
-
-    def __hash__(self) -> int:
-        return hash((self.__class__, tuple(hash(v) for v in self.data.items())))
 
 
 ArrVal = TypeVar("ArrVal", default=PdfObject)
@@ -72,6 +69,3 @@ class PdfArray(UserList[ArrVal]):
                 pass
 
         return cast(ArrVal, item)
-
-    def __hash__(self) -> int:  # type: ignore -- our arrays are hashable!
-        return hash((self.__class__, tuple(hash(v) for v in self.data)))

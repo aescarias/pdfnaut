@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 from ..common._utils import ensure
@@ -73,7 +74,7 @@ def copy_object(obj: PdfObject) -> PdfObject:
 
 
 def clone_into_document(
-    dest: PdfReader, root: PdfObject, *, ignore_keys: list[str] | None = None
+    dest: PdfReader, root: PdfObject, *, ignore_keys: Iterable[str] | None = None
 ) -> PdfObject:
     """Clones an object ``root`` and its contents into document ``dest``. Returns
     the cloned object.
@@ -95,38 +96,46 @@ def clone_into_document(
     """
 
     if ignore_keys is None:
-        ignore_keys = []
+        ignore_keys = set()
 
-    cloned_map = {}
-    references = set()
+    cloned_map: dict[object, tuple[PdfObject, PdfObject]] = {}
+    references = set[PdfReference]()
+
+    def _cache_key(obj: PdfObject) -> object:
+        if isinstance(obj, PdfReference):
+            return ("ref", obj.object_number, obj.generation)
+
+        return ("id", id(obj))
+
+    def _remember(src: PdfObject, clone: PdfObject) -> None:
+        cloned_map[_cache_key(src)] = (src, clone)
 
     def inner(obj: PdfObject) -> PdfObject | _PlaceholderType:
-        if obj in cloned_map:
+        hit = cloned_map.get(_cache_key(obj))
+        if hit is not None:
             # object is already cloned
-            return cloned_map[obj]
+            return hit[1]
 
         if isinstance(obj, PdfReference):
             referred = obj.get()
 
             if referred is root:
-                # object refers to our origin object. in which case, simply set
-                # a placeholder for later processing
                 return PLACEHOLDER
 
             if _is_page_or_page_tree(referred):
-                # avoid going to pages or anything that might lead us back to the page tree
                 LOGGER.warning("object %s cannot be reliably copied and has been set to null.", obj)
                 return PdfNull()
 
             cloned_direct = inner(referred)
             assert not isinstance(cloned_direct, _PlaceholderType)
 
-            cloned_map[obj] = dest.objects.add(cloned_direct)
-            references.add(cloned_map[obj])
-            return cloned_map[obj]
+            clone_ref = dest.objects.add(cloned_direct)
+            _remember(obj, clone_ref)
+            references.add(clone_ref)
+            return clone_ref
         elif isinstance(obj, PdfDictionary):
             kv = PdfDictionary()
-            cloned_map[obj] = kv
+            _remember(obj, kv)
             for key, value in obj.data.items():
                 if obj is root and key in ignore_keys:
                     continue
@@ -143,11 +152,11 @@ def clone_into_document(
                 obj.raw,
                 ensure(inner(obj._crypt_params), PdfDictionary),
             )
-            cloned_map[obj] = stm
+            _remember(obj, stm)
             return stm
         elif isinstance(obj, PdfArray):
             arr = PdfArray()
-            cloned_map[obj] = arr
+            _remember(obj, arr)
 
             for value in obj.data:
                 cloned_direct = inner(value)

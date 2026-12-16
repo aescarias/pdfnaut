@@ -29,6 +29,12 @@ def flatten_pages(
             yield Page.from_dict(page, pdf=pdf, indirect_ref=page_ref)
 
 
+def _page_key(page: Page) -> tuple[str, object]:
+    if page.indirect_ref is not None:
+        return ("ref", page.indirect_ref)
+    return ("id", id(page._raw))
+
+
 class PageList(MutableSequence[Page]):
     """A mutable sequence representing the the pages in a document.
 
@@ -47,34 +53,15 @@ class PageList(MutableSequence[Page]):
         self._root_tree = root_tree
         self._root_tree_ref = root_tree_ref
         self._indexed_page_cache = list(flatten_pages(self._root_tree, pdf=self._pdf))
-        self._last_hash = hash(self._root_tree)
 
-    def _update_on_hash(self) -> None:
-        # process: if the page tree has changed, only replace the pages
-        # in the indexed page cache that have also changed.
-
-        if self._last_hash == hash(self._root_tree):
-            return
-
-        page_list: list[Page] = []
-
-        for idx, page in enumerate(flatten_pages(self._root_tree, pdf=self._pdf)):
-            if 0 <= idx < len(self._indexed_page_cache):
-                # page in list, check if it is different.
-                prev_page = self._indexed_page_cache[idx]
-                if hash(prev_page) != hash(page):
-                    page_list.append(page)
-                else:
-                    page_list.append(prev_page)
-            else:
-                # page not in list, simply append.
-                page_list.append(page)
-
-        self._last_hash = hash(self._root_tree)
-        self._indexed_page_cache = page_list
+    def _rebuild(self) -> list[Page]:
+        old = {_page_key(p): p for p in self._indexed_page_cache}
+        return [
+            old.get(_page_key(page), page) for page in flatten_pages(self._root_tree, pdf=self._pdf)
+        ]
 
     def _get_indexed_pages(self) -> list[Page]:
-        self._update_on_hash()
+        self._indexed_page_cache = self._rebuild()
         return self._indexed_page_cache
 
     def __repr__(self) -> str:

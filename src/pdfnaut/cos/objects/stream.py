@@ -143,6 +143,3 @@ class PdfStream:
 
         self.raw = raw
         self.details["Length"] = len(self.raw)
-
-    def __hash__(self) -> int:
-        return hash((self.__class__, hash(self.details), self.raw, self._crypt_params))

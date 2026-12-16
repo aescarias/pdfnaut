@@ -8,7 +8,7 @@ from enum import IntEnum
 from functools import partial
 from io import BytesIO
 from pathlib import Path
-from typing import BinaryIO, TypeVar, cast
+from typing import BinaryIO, cast
 
 from typing_extensions import Buffer, Self, TypeAlias
 
@@ -172,8 +172,6 @@ class ObjectMap(UserDict[int, MapObject]):
             else:
                 self[obj] = PdfReference(obj, gen).with_resolver(self._pdf.get_object)
                 self.unresolved.add(obj)
-
-    T = TypeVar("T")
 
     def get_next_ref(self) -> PdfReference:
         """Creates a new reference based on the current object number in the map."""
