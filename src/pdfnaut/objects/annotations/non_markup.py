@@ -1,15 +1,19 @@
 from collections.abc import Iterable
 from enum import Enum
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from typing_extensions import Self
 
+from pdfnaut.common.coords import CoordMode, CoordSystem
 from pdfnaut.common.dictmodels import dictmodel, field
 from pdfnaut.cos.objects.base import PdfName, PdfReference, is_null_like
 from pdfnaut.cos.objects.containers import PdfArray, PdfDictionary
 from pdfnaut.objects.actions import Action, action_into
 from pdfnaut.objects.annotations import Annotation, AnnotationBorderStyle
 from pdfnaut.objects.destinations import Destination, DestType, NamedDestination
+
+if TYPE_CHECKING:
+    from pdfnaut.objects.page import Page
 
 
 class LinkHighlightMode(str, Enum):
@@ -60,21 +64,23 @@ class LinkAnnotation(Annotation):
     )
     """The annotation's highlight mode."""
 
-    quad_points: list[float] | None = field(default=None, encoder=PdfArray, decoder=list)
-    """A sequence of N quadrilaterals, comprised of 8 numbers representing the coordinates
-    in default user space that comprise the region in which the link should be activated.
-    
-    Item order: x1, y1, x2, y2, x3, y3, x4, y4
-    """
-
     @classmethod
     def from_dict(
         cls,
         mapping: PdfDictionary,
         *,
         indirect_ref: PdfReference | None = None,
+        bound_page: Page | None = None,
+        coord_system: CoordMode = CoordSystem.PDF,
     ) -> Self:
-        annot = cls([0, 0, 0, 0], "", "", indirect_ref=indirect_ref)
+        annot = cls(
+            [0, 0, 0, 0],
+            "",
+            "",
+            indirect_ref=indirect_ref,
+            bound_page=bound_page,
+            coord_system=coord_system,
+        )
         annot._raw = mapping
         return annot
 
@@ -87,11 +93,86 @@ class LinkAnnotation(Annotation):
         destination: DestType | None = None,
         *,
         indirect_ref: PdfReference | None = None,
+        bound_page: Page | None = None,
+        coord_system: CoordMode = CoordSystem.PDF,
     ) -> None:
-        super().__init__("Link", rect, contents, name, indirect_ref=indirect_ref)
+        super().__init__(
+            "Link",
+            rect,
+            contents,
+            name,
+            indirect_ref=indirect_ref,
+            bound_page=bound_page,
+            coord_system=coord_system,
+        )
 
         self.action = action
         self.destination = destination
+
+    def _attach_to_page(self, page: Page) -> None:
+        pending = self._pending_coord_system
+        raw_points = self._raw.get("QuadPoints")
+        if pending is not None and not is_null_like(raw_points):
+            points = tuple(float(value) for value in cast(PdfArray[float], raw_points))
+            self._validate_quad_points(points)
+            converted: list[float] = []
+            for index in range(0, len(points), 2):
+                converted.extend(
+                    page.transformer.to_pdf_point((points[index], points[index + 1]), pending)
+                )
+            self._raw["QuadPoints"] = PdfArray(converted)
+
+        super()._attach_to_page(page)
+
+    @property
+    def quad_points(self) -> list[float] | None:
+        """The link's activation quadrilaterals in the bound page's coordinate system.
+
+        Each quadrilateral consists of eight values in ``x1, y1, ..., x4, y4`` order.
+        The stored PDF values remain in default user space.
+        """
+        raw_points = self._raw.get("QuadPoints")
+        if is_null_like(raw_points):
+            return None
+
+        points = tuple(float(value) for value in cast(PdfArray[float], raw_points))
+        self._validate_quad_points(points)
+        if self._bound_page is None:
+            return list(points)
+
+        converted: list[float] = []
+        for index in range(0, len(points), 2):
+            converted.extend(
+                self._bound_page.transformer.from_pdf_point(
+                    (points[index], points[index + 1]), self._bound_page.coord_system
+                )
+            )
+        return converted
+
+    @quad_points.setter
+    def quad_points(self, value: Iterable[float] | None) -> None:
+        if value is None:
+            self._raw.pop("QuadPoints", None)
+            return
+
+        points = tuple(float(point) for point in value)
+        self._validate_quad_points(points)
+        if self._bound_page is not None:
+            converted: list[float] = []
+            for index in range(0, len(points), 2):
+                converted.extend(
+                    self._bound_page.transformer.to_pdf_point(
+                        (points[index], points[index + 1]), self._bound_page.coord_system
+                    )
+                )
+            points = tuple(converted)
+
+        self._raw["QuadPoints"] = PdfArray(points)
+
+    @staticmethod
+    def _validate_quad_points(points: tuple[float, ...]) -> None:
+        if len(points) == 0 or len(points) % 8 != 0:
+            raise ValueError("quad_points must contain one or more groups of eight coordinates")
 
     @property
     def action(self) -> Action | None:

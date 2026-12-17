@@ -1,14 +1,20 @@
+from __future__ import annotations
+
 import enum
 from collections.abc import Iterable, MutableSequence
-from typing import Literal, cast, get_args, overload
+from typing import TYPE_CHECKING, Literal, cast, get_args, overload
 
 from typing_extensions import Self
 
+from pdfnaut.common.coords import CoordMode, CoordSystem
 from pdfnaut.common.dictmodels import IndirectModel, ValueModel, dictmodel, field
 from pdfnaut.cos.objects.base import PdfName, PdfReference
 from pdfnaut.cos.objects.containers import PdfArray, PdfDictionary
 from pdfnaut.cos.reader import PdfReader
 from pdfnaut.exceptions import PdfParseError, PdfWriteError
+
+if TYPE_CHECKING:
+    from pdfnaut.objects.page import Page
 
 MarkupAnnotationKind = Literal[
     "Text",
@@ -107,9 +113,6 @@ class Annotation(IndirectModel):
     kind: AnnotationKind = field("Subtype")
     """The kind of annotation. See ISO 32000-2:2020 "Table 171 — Annotation types" for details."""
 
-    rect: list[float] = field(encoder=PdfArray, decoder=list)
-    """A rectangle specifying the location of the annotation in the page."""
-
     contents: str | None = None
     """The text contents displayed when the annotation is open or, if this annotation 
     type does not display text, an alternative description of the annotation's contents."""
@@ -166,18 +169,57 @@ class Annotation(IndirectModel):
         name: str | None = None,
         *,
         indirect_ref: PdfReference | None = None,
+        bound_page: Page | None = None,
+        coord_system: CoordMode = CoordSystem.PDF,
     ) -> None:
         super().__init__()
 
-        self.kind = kind
+        self.indirect_ref = indirect_ref
+
+        self._bound_page = None
+        source = CoordSystem(coord_system)
+        self._pending_coord_system = source if source is not CoordSystem.PDF else None
         self.rect = list(rect)
+
+        if bound_page is not None:
+            self._attach_to_page(bound_page)
+
+        self.kind = kind
         self.contents = contents
         self.name = name
 
-        self.indirect_ref = indirect_ref
+    def _attach_to_page(self, page: Page) -> None:
+        if self._pending_coord_system is not None:
+            rect = tuple(self._raw["Rect"])
+            self._raw["Rect"] = PdfArray(
+                page._transformer.to_pdf_rect(rect, self._pending_coord_system)
+            )
+            self._pending_coord_system = None
 
-        # this is here to satisfy IndirectModel, it is always None and it is not used.
-        self.pdf = None
+        self._bound_page = page
+
+    @property
+    def rect(self) -> list[float]:
+        """A rectangle specifying the location of the annotation in the page."""
+        rect = tuple(self._raw["Rect"])
+        if self._bound_page is None:
+            return list(rect)
+
+        return list(
+            self._bound_page._transformer.from_pdf_rect(rect, self._bound_page.coord_system)
+        )
+
+    @rect.setter
+    def rect(self, value: Iterable[float]) -> None:
+        rect = tuple(value)
+        if self._bound_page is None:
+            pdf_rect = rect
+        else:
+            pdf_rect = self._bound_page._transformer.to_pdf_rect(
+                rect, self._bound_page.coord_system
+            )
+
+        self._raw["Rect"] = PdfArray(pdf_rect)
 
 
 def annotation_into(
@@ -318,9 +360,12 @@ class AnnotationList(MutableSequence[Annotation]):
     """A mutable sequence representing the list of annotations (the ``Annots`` key)
     in a page object."""
 
-    def __init__(self, array: PdfArray, pdf: PdfReader | None = None) -> None:
+    def __init__(
+        self, array: PdfArray, pdf: PdfReader | None = None, page: Page | None = None
+    ) -> None:
         self.pdf = pdf
         self.array = array
+        self.page = page
 
     @overload
     def __getitem__(self, index: int) -> Annotation: ...
@@ -331,12 +376,18 @@ class AnnotationList(MutableSequence[Annotation]):
         # TODO: implement caching similar to page list
         if isinstance(index, int):
             ref = cast(PdfReference, self.array.data[index])
-            return annotation_into(ref.get(), indirect_ref=ref)
+            return self._annotation_from_ref(ref)
 
         return [
-            annotation_into(ref.get(), indirect_ref=ref)
+            self._annotation_from_ref(ref)
             for ref in cast(list[PdfReference], self.array.data[index])
         ]
+
+    def _annotation_from_ref(self, ref: PdfReference) -> Annotation:
+        annot = annotation_into(ref.get(), indirect_ref=ref)
+        if self.page is not None:
+            annot._attach_to_page(self.page)
+        return annot
 
     @overload
     def __setitem__(self, index: int, value: Annotation) -> None: ...
@@ -382,7 +433,7 @@ class AnnotationList(MutableSequence[Annotation]):
     def pop(self, index: int = -1) -> Annotation:
         """Pops an annotation at ``index``."""
         value = cast(PdfReference, self.array.pop(index))
-        return annotation_into(value.get())
+        return self._annotation_from_ref(value)
 
     def remove(self, value: Annotation) -> None:
         """Removes an annotation ``value`` from the list."""
@@ -406,13 +457,19 @@ class AnnotationList(MutableSequence[Annotation]):
         references: list[PdfReference] = []
 
         for annot in annots:
+            if self.pdf is None and annot.indirect_ref is None:
+                raise PdfWriteError("annotation list must belong to a pdf")
+
+            if self.page is not None:
+                annot._attach_to_page(self.page)
+                if self.page.indirect_ref is not None:
+                    annot._raw["P"] = self.page.indirect_ref
+
             if annot.indirect_ref is not None:
                 references.append(annot.indirect_ref)
                 continue
 
-            if self.pdf is None:
-                raise PdfWriteError("annotation list must belong to a pdf")
-
+            assert self.pdf is not None
             annot.indirect_ref = self.pdf.objects.add(annot._raw)
             references.append(annot.indirect_ref)
 

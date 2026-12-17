@@ -8,6 +8,7 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 ### Additions
 
 - Observer-based dirty tracking system for mutable COS containers.
+- Add `CoordSystem` and `CoordinateTransformer` to support PDF- and image-space coordinates for pages, annotations, and destinations; PDF space remains the default.
 
 ### Changes
 
