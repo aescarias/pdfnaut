@@ -2,7 +2,7 @@ from typing import Literal, cast
 
 from typing_extensions import Self
 
-from ..common.dictmodels import PdfModel, dictmodel, field
+from ..common.dictmodels import IndirectModel, dictmodel, field
 from ..cos.cstm_parser import ContentStreamParser
 from ..cos.objects.base import PdfName, PdfReference, is_null_like
 from ..cos.objects.containers import PdfArray, PdfDictionary
@@ -14,7 +14,7 @@ TabOrder = Literal["R", "C", "S", "A", "W"]
 
 
 @dictmodel(init=False)
-class Page(PdfModel):
+class Page(IndirectModel):
     """A page in a PDF document (see ISO 32000-2:2020 § 7.7.3.3 "Page objects").
 
     Arguments:

@@ -4,7 +4,7 @@ from typing import Annotated, ClassVar, Literal, Union
 import pytest
 from typing_extensions import Self
 
-from pdfnaut.common.dictmodels import PdfModel, dictmodel, field
+from pdfnaut.common.dictmodels import ValueModel, dictmodel, field
 from pdfnaut.cos.objects import PdfArray, PdfDictionary, PdfName
 
 NumberingStyle = Literal["D", "R", "r", "A", "a"]
@@ -12,7 +12,7 @@ NumberingStyle = Literal["D", "R", "r", "A", "a"]
 
 def test_basic_dictmodel() -> None:
     @dictmodel()
-    class Point(PdfModel):
+    class Point(ValueModel):
         x: int
         y: int
         z: Union[int, None] = None
@@ -28,7 +28,7 @@ def test_basic_dictmodel() -> None:
 
 def test_dictmodel_with_defaults() -> None:
     @dictmodel()
-    class PageLabelScheme(PdfModel):
+    class PageLabelScheme(ValueModel):
         style: Union[NumberingStyle, None] = field("S", default=None)
         prefix: Union[str, None] = field("P", default=None)
         start: int = field("St", default=1)
@@ -42,7 +42,7 @@ def test_dictmodel_with_defaults() -> None:
 
 def test_dictmodel_keyword_only_field() -> None:
     @dictmodel
-    class Config(PdfModel):
+    class Config(ValueModel):
         name: str
         enabled: bool = field(default=True, kw_only=True)
 
@@ -58,7 +58,7 @@ def test_dictmodel_keyword_only_field() -> None:
 
 def test_dictmodel_inherited_keyword_only_field() -> None:
     @dictmodel
-    class BaseConfig(PdfModel):
+    class BaseConfig(ValueModel):
         name: str = field(kw_only=True)
 
     @dictmodel
@@ -72,7 +72,7 @@ def test_dictmodel_inherited_keyword_only_field() -> None:
 
 def test_dictmodel_default_factory() -> None:
     @dictmodel
-    class OutlineItem(PdfModel):
+    class OutlineItem(ValueModel):
         title: str = field("T")
         color: PdfArray[float] = field("C", default_factory=lambda: PdfArray([0, 0, 0]))
 
@@ -86,7 +86,7 @@ def test_dictmodel_default_factory() -> None:
 
 def test_dictmodel_post_init() -> None:
     @dictmodel
-    class GeoCoordSystem(PdfModel):
+    class GeoCoordSystem(ValueModel):
         epsg: int | None = field("EPSG", default=None)
         wkt: str | None = field("WKT", default=None)
 
@@ -99,7 +99,7 @@ def test_dictmodel_post_init() -> None:
 
 def test_inherited_dictmodel() -> None:
     @dictmodel()
-    class Point2D(PdfModel):
+    class Point2D(ValueModel):
         x: int
         y: int
 
@@ -116,7 +116,7 @@ def test_inherited_dictmodel() -> None:
 
 def test_dictmodel_model() -> None:
     @dictmodel
-    class Foo(PdfModel):
+    class Foo(ValueModel):
         bar: int
         baz: int
 
@@ -127,7 +127,7 @@ def test_dictmodel_model() -> None:
             return foo
 
     @dictmodel
-    class FooWrap(PdfModel):
+    class FooWrap(ValueModel):
         foo: Foo
 
         @classmethod
@@ -151,7 +151,7 @@ def test_dictmodel_transform() -> None:
         BLUE = 3
 
     @dictmodel
-    class Bar(PdfModel):
+    class Bar(ValueModel):
         color: Color = field(encoder=int, decoder=Color)
 
     bar = Bar(Color.RED)
@@ -161,7 +161,7 @@ def test_dictmodel_transform() -> None:
 
 def test_dictmodel_classvar() -> None:
     @dictmodel
-    class Point(PdfModel):
+    class Point(ValueModel):
         magic: ClassVar[int] = 10
         super_magic: Annotated[ClassVar[str], "annotation"] = "Hello, world!"
 

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, cast
 from typing_extensions import Self
 
 from pdfnaut.common._utils import decimal_to_letter, decimal_to_roman, ensure
-from pdfnaut.common.dictmodels import PdfModel, dictmodel, field
+from pdfnaut.common.dictmodels import ValueModel, dictmodel, field
 from pdfnaut.cos.objects.base import PdfName, PdfObject, is_null_like
 from pdfnaut.cos.objects.containers import PdfArray, PdfDictionary
 from pdfnaut.cos.objects.trees import NumberTree
@@ -38,7 +38,7 @@ class PageNumberingStyle(str, enum.Enum):
 
 
 @dictmodel
-class PageLabelRange(PdfModel):
+class PageLabelRange(ValueModel):
     """A page labelling range describing how page labels are displayed for a consecutive
     range of pages. See ISO 32000-2:2020 § 12.4.2 "Page labels and indices" for details."""
 

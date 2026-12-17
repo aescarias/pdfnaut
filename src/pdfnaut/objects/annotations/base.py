@@ -4,7 +4,7 @@ from typing import Literal, cast, get_args, overload
 
 from typing_extensions import Self
 
-from pdfnaut.common.dictmodels import PdfModel, dictmodel, field
+from pdfnaut.common.dictmodels import IndirectModel, ValueModel, dictmodel, field
 from pdfnaut.cos.objects.base import PdfName, PdfReference
 from pdfnaut.cos.objects.containers import PdfArray, PdfDictionary
 from pdfnaut.cos.reader import PdfReader
@@ -97,7 +97,7 @@ class AnnotationFlags(enum.IntFlag):
 
 
 @dictmodel(init=False)
-class Annotation(PdfModel):
+class Annotation(IndirectModel):
     """An annotation associates an object such as a note, link, or multimedia element
     with a location on a page of a PDF document.
 
@@ -176,6 +176,9 @@ class Annotation(PdfModel):
 
         self.indirect_ref = indirect_ref
 
+        # this is here to satisfy IndirectModel, it is always None and it is not used.
+        self.pdf = None
+
 
 def annotation_into(
     annot: PdfDictionary, *, indirect_ref: PdfReference | None = None
@@ -224,7 +227,7 @@ class BorderStyleType(str, enum.Enum):
 
 
 @dictmodel
-class AnnotationBorderStyle(PdfModel):
+class AnnotationBorderStyle(ValueModel):
     """The border style for the outline that surrounds an annotation.
 
     See ISO 32000-2:2020 § 12.5.4 "Border styles" for details.
@@ -279,7 +282,7 @@ class BorderEffectType(str, enum.Enum):
 
 
 @dictmodel
-class AnnotationBorderEffect(PdfModel):
+class AnnotationBorderEffect(ValueModel):
     """The border effect dictionary, as described in ISO 32000-2:2020 § 12.5.4 "Border styles"."""
 
     @staticmethod

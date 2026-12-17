@@ -3,14 +3,14 @@ from typing import Literal
 
 from typing_extensions import Self
 
-from ..common.dictmodels import PdfModel, dictmodel, field
+from ..common.dictmodels import ValueModel, dictmodel, field
 from ..cos.objects.containers import PdfDictionary
 
 TrappedState = Literal["True", "False", "Unknown"]
 
 
 @dictmodel
-class Info(PdfModel):
+class Info(ValueModel):
     """Document-level metadata representing the structure described in ISO 32000-2:2020
     § 14.3.3 "Document information dictionary".
 

@@ -8,7 +8,7 @@ from typing import Any, cast, overload
 from typing_extensions import Self
 
 from pdfnaut.common._utils import ensure
-from pdfnaut.common.dictmodels import PdfModel, dictmodel, field
+from pdfnaut.common.dictmodels import IndirectModel, dictmodel, field
 from pdfnaut.cos.objects.base import PdfName, PdfReference, is_null_like
 from pdfnaut.cos.objects.containers import PdfArray, PdfDictionary
 from pdfnaut.cos.reader import PdfReader
@@ -102,7 +102,7 @@ def _get_parent_dictionary(item: OutlineItem) -> PdfDictionary:
 
 
 @dictmodel
-class OutlineItem(PdfModel):
+class OutlineItem(IndirectModel):
     """An outline item within the outline tree.
 
     See ISO 32000-2:2020 "Table 151 - Entries in an outline item dictionary"
@@ -279,7 +279,7 @@ class OutlineItem(PdfModel):
         update_ancestor_count(self)
 
 
-class OutlineTree(PdfModel):
+class OutlineTree(IndirectModel):
     """The document outline tree containing a hierarchy of outline items that allow
     navigating throughout the document.
 
@@ -299,9 +299,9 @@ class OutlineTree(PdfModel):
         super().__init__()
 
         self.pdf = pdf
-        self._raw = tree
-        self._raw_ref = tree_ref
+        self.indirect_ref = tree_ref
 
+        self._raw = tree
         self._cached_items: OutlineList | None = None
 
     @property
@@ -470,7 +470,7 @@ class OutlineList(MutableSequence[OutlineItem]):
             current._raw.data["Prev"] = value_ref
 
         if isinstance(p := self._parent, OutlineTree):
-            value._raw.data["Parent"] = p._raw_ref
+            value._raw.data["Parent"] = p.indirect_ref
         else:
             value._raw.data["Parent"] = _require_indirect_ref(p)
 
@@ -515,7 +515,7 @@ class OutlineList(MutableSequence[OutlineItem]):
             self._parent._raw.data["Last"] = value_ref
 
         if isinstance(p := self._parent, OutlineTree):
-            value._raw.data["Parent"] = p._raw_ref
+            value._raw.data["Parent"] = p.indirect_ref
         else:
             value._raw.data["Parent"] = _require_indirect_ref(p)
 

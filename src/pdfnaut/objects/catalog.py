@@ -3,7 +3,7 @@ from typing import Annotated, Literal, cast
 
 from typing_extensions import Self
 
-from ..common.dictmodels import PdfModel, dictmodel, field
+from ..common.dictmodels import ValueModel, dictmodel, field
 from ..cos.objects.base import PdfName
 from ..cos.objects.containers import PdfArray, PdfDictionary
 
@@ -83,7 +83,7 @@ class UserAccessPermissions(enum.IntFlag):
 
 
 @dictmodel(kw_only=True)
-class ViewerPreferences(PdfModel):
+class ViewerPreferences(ValueModel):
     """The viewer preferences dictionary specifying the way a PDF viewer shall
     display a document on the screen.
 
@@ -226,7 +226,7 @@ class ViewerPreferences(PdfModel):
 
 
 @dictmodel
-class DeveloperExtension(PdfModel):
+class DeveloperExtension(ValueModel):
     """An entry in an extension dictionary.
 
     See ISO 32000-2:2020 § 7.12.3 "Developer extensions dictionary" for details.
@@ -257,7 +257,7 @@ class DeveloperExtension(PdfModel):
         return extension
 
 
-class ExtensionMap(PdfModel):
+class ExtensionMap(ValueModel):
     """A map defining developer extensions in a document.
 
     See ISO 32000-2:2020 § 7.12 "Extensions dictionary" for details.
@@ -285,7 +285,7 @@ class ExtensionMap(PdfModel):
 
 
 @dictmodel(kw_only=True)
-class MarkInfo(PdfModel):
+class MarkInfo(ValueModel):
     """Information relevant to specialized uses of structured PDF documents.
 
     See ISO 32000-2:2020 § 14.7 "Logical structure" for details.

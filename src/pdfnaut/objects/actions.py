@@ -4,7 +4,7 @@ from typing import Annotated, ClassVar, Literal, cast
 
 from typing_extensions import Self
 
-from pdfnaut.common.dictmodels import PdfModel, dictmodel, field
+from pdfnaut.common.dictmodels import ValueModel, dictmodel, field
 from pdfnaut.cos.objects.base import PdfName
 from pdfnaut.cos.objects.containers import PdfArray, PdfDictionary
 from pdfnaut.objects.destinations import Destination, DestType, NamedDestination
@@ -48,7 +48,7 @@ def action_into(mapping: PdfDictionary) -> Action:
 
 
 @dictmodel
-class Action(PdfModel):
+class Action(ValueModel):
     """An action instructs the PDF reader to perform an action such as opening an
     application, going to a page in the document, or playing a sound, when activating
     an annotation or outline item.

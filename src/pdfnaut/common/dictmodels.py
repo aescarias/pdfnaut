@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from inspect import getattr_static
-from typing import Any, ClassVar, TypeVar, cast, get_args, get_origin
+from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, cast, get_args, get_origin
 
 from typing_extensions import Annotated, dataclass_transform, get_type_hints
 
@@ -13,6 +13,11 @@ from .accessors import (
     lookup_accessor_by_field,
 )
 
+if TYPE_CHECKING:
+    from ..cos.objects.base import PdfReference
+    from ..cos.reader import PdfReader
+
+
 _T = TypeVar("_T")
 
 
@@ -21,6 +26,42 @@ class PdfModel:
 
     def __init__(self) -> None:
         self._raw = PdfDictionary()
+
+
+class ValueModel(PdfModel):
+    """Base class for value-like PDF models compared by their underlying dictionary."""
+
+    def __eq__(self, other: object) -> bool:
+        if type(self) is not type(other):
+            return NotImplemented
+
+        return isinstance(other, ValueModel) and self._raw == other._raw
+
+
+class IndirectModel(PdfModel):
+    """Base class for PDF domain objects backed by an indirect object in a document."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.pdf: PdfReader | None = None
+        self.indirect_ref: PdfReference | None = None
+
+    def __eq__(self, other: object) -> bool:
+        if type(self) is not type(other):
+            return NotImplemented
+
+        if not isinstance(other, IndirectModel):
+            return False
+
+        if (
+            self.pdf is not None
+            and other.pdf is not None
+            and self.indirect_ref is not None
+            and other.indirect_ref is not None
+        ):
+            return self.pdf is other.pdf and self.indirect_ref == other.indirect_ref
+
+        return self._raw is other._raw
 
 
 class Field:
@@ -239,8 +280,8 @@ def dictmodel(
     _cls: type[_T] | None = None, *, init: bool = True, repr_: bool = True, kw_only: bool = False
 ):
     def wrapper(cls: type[_T]) -> type[_T]:
-        # if not issubclass(cls, PdfDictionary):
-        #     raise TypeError("cls must be a subclass of PdfDictionary")
+        if not issubclass(cls, PdfModel):
+            raise TypeError("cls must be a subclass of PdfModel")
 
         accessors = create_accessors(cls, parent_init=init, parent_repr=repr_)
 
