@@ -323,6 +323,11 @@ class OutlineTree(IndirectModel):
     def children(self) -> OutlineList:
         """The immediate children of the outline tree."""
         if not self._cached_items:
+            if self.pdf is None:
+                raise ValueError(
+                    "cannot resolve children because no document is attached to this tree."
+                )
+
             self._cached_items = OutlineList(self.pdf, self)
 
         return self._cached_items
@@ -336,6 +341,12 @@ class OutlineTree(IndirectModel):
         """If the item has children, closes all outline items within the tree."""
         for item in self.children:
             item.close()
+
+
+def _outline_key(item: OutlineItem) -> tuple[str, object]:
+    if item.indirect_ref is not None:
+        return ("ref", item.indirect_ref)
+    return ("id", id(item._raw))
 
 
 class OutlineList(MutableSequence[OutlineItem]):
@@ -355,36 +366,36 @@ class OutlineList(MutableSequence[OutlineItem]):
 
         self._pdf = pdf
         self._parent = parent
-        self._last_hash = hash(self._parent)
-        self._cached_items = self._get_cached_items()
+        self._version = 0
+        self._cached_version = 0
 
-    def _update_on_hash(self) -> None:
-        if self._last_hash == hash(self._parent):
-            return
+        self._parent._raw._add_observer(self._bump_version)
+        self._cached_items: list[OutlineItem] = []
+        self._cached_items = self._rebuild()
 
-        outline: list[OutlineItem] = []
+    def _bump_version(self) -> None:
+        self._version += 1
 
-        for idx, item in enumerate(flatten_outlines(self._parent)):
-            if 0 <= idx < len(self._cached_items):
-                # item in list, check if it is different.
-                prev_item = self._cached_items[idx]
-                if hash(prev_item) != hash(item):
-                    outline.append(item)
-                else:
-                    outline.append(prev_item)
-            else:
-                # item not in list, simply append.
-                outline.append(item)
+    def _watch_item(self, item: OutlineItem) -> None:
+        item._raw._add_observer(self._bump_version)
 
-        self._last_hash = hash(self._parent)
-        self._cached_items = outline
+    def _rebuild(self) -> list[OutlineItem]:
+        old = {_outline_key(item): item for item in self._cached_items}
+        items: list[OutlineItem] = []
+        for item in flatten_outlines(self._parent):
+            self._watch_item(item)
+            items.append(old.get(_outline_key(item), item))
+        return items
 
     def _get_cached_items(self) -> list[OutlineItem]:
-        self._update_on_hash()
-        return list(flatten_outlines(self._parent))
+        if self._cached_version != self._version:
+            self._cached_items = self._rebuild()
+            self._cached_version = self._version
+
+        return self._cached_items
 
     def __repr__(self) -> str:
-        return repr(self._cached_items)
+        return repr(self._get_cached_items())
 
     def __len__(self) -> int:
         return len(self._get_cached_items())
@@ -452,10 +463,11 @@ class OutlineList(MutableSequence[OutlineItem]):
 
         value_ref = _require_indirect_ref(value)
         index = self._pos_idx_of(index)
-        current = self._cached_items[min(index, len(self._cached_items) - 1)]
+        items = self._get_cached_items()
+        current = items[min(index, len(items) - 1)]
         current_ref = _require_indirect_ref(current)
 
-        if index == len(self._cached_items):
+        if index == len(items):
             current._raw.data["Next"] = value_ref
             value._raw.data["Prev"] = current_ref
             _get_parent_dictionary(current).data["Last"] = value_ref
@@ -464,7 +476,7 @@ class OutlineList(MutableSequence[OutlineItem]):
             current._raw.data["Prev"] = value_ref
             _get_parent_dictionary(current).data["First"] = value_ref
         else:
-            prev_item = self._cached_items[index - 1]
+            prev_item = items[index - 1]
             prev_item._raw.data["Next"] = value_ref
             value._raw.data["Next"] = current_ref
             current._raw.data["Prev"] = value_ref
@@ -474,6 +486,7 @@ class OutlineList(MutableSequence[OutlineItem]):
         else:
             value._raw.data["Parent"] = _require_indirect_ref(p)
 
+        self._watch_item(value)
         self._cached_items.insert(index, value)
         update_ancestor_count(self._parent)
 
@@ -519,12 +532,13 @@ class OutlineList(MutableSequence[OutlineItem]):
         else:
             value._raw.data["Parent"] = _require_indirect_ref(p)
 
+        self._watch_item(value)
         self._cached_items.append(value)
         update_ancestor_count(self._parent)
 
     def clear(self) -> None:
         """Removes all children in the outline item."""
-        while self._cached_items:
+        while self._get_cached_items():
             self.pop()
 
     def reverse(self) -> None:
@@ -546,22 +560,23 @@ class OutlineList(MutableSequence[OutlineItem]):
             OutlineItem: The outline item that was popped.
         """
         index = self._pos_idx_of(index)
-        item = self._cached_items[index]
+        items = self._get_cached_items()
+        item = items[index]
         parent = _get_parent_dictionary(item)
 
-        if index == len(self._cached_items) - 1:
-            new_last = self._cached_items[index - 1]
+        if index == len(items) - 1:
+            new_last = items[index - 1]
             new_last._raw.pop("Next", None)
 
             parent.data["Last"] = _require_indirect_ref(new_last)
         elif index == 0:
-            new_first = self._cached_items[index + 1]
+            new_first = items[index + 1]
             new_first._raw.pop("Prev", None)
 
             parent.data["First"] = _require_indirect_ref(new_first)
         else:
-            next_item = self._cached_items[index + 1]
-            prev_item = self._cached_items[index - 1]
+            next_item = items[index + 1]
+            prev_item = items[index - 1]
 
             prev_item._raw.data["Next"] = _require_indirect_ref(next_item)
 
