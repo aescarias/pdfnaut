@@ -5,9 +5,16 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 
 ## [unreleased]
 
+### Additions
+
+- Observer-based dirty tracking system for mutable COS containers.
+
 ### Changes
 
+- Mutable COS containers (`PdfDictionary`, `PdfArray`, and `PdfStream`) are no longer hashable.
 - PDF objects no longer inherit from `PdfDictionary`. Accessing the underlying dictionary can be done via the `_raw` attribute.
+- Make `PdfReference` and `PdfOperator` immutable objects. `PdfReference.with_resolver` returns a new object rather than mutating in-place.
+- `PageList` now uses a version counter for cache invalidation rather than hashing.
 
 ## [0.14.1] (2026-12-12)
 

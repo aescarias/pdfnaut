@@ -4,6 +4,7 @@ import logging
 import mmap
 import re
 from collections import UserDict
+from collections.abc import Callable
 from enum import IntEnum
 from functools import partial
 from io import BytesIO
@@ -11,6 +12,8 @@ from pathlib import Path
 from typing import BinaryIO, cast
 
 from typing_extensions import Buffer, Self, TypeAlias
+
+from pdfnaut.cos.objects._tracking import Trackable
 
 from ..common._utils import get_closest
 from ..cos.objects.base import (
@@ -160,10 +163,27 @@ class ObjectMap(UserDict[int, MapObject]):
         """A set of unresolved object numbers (objects that have not been requested 
         or cached yet)."""
 
+        self._observers: dict[int, Callable[[], None]] = {}
+        self.dirty_objects: set[int] = set()
+
+    def _attach_tracker(self, obj_num: int, obj: MapObject) -> None:
+        if isinstance(obj, Trackable):
+            cb = partial(self.dirty_objects.add, obj_num)
+            self._observers[obj_num] = cb
+            obj._add_observer(cb)
+
+    def _detach_tracker(self, obj_num: int) -> None:
+        cb = self._observers.pop(obj_num, None)
+        if cb is not None and obj_num in self.data:
+            old = self.data[obj_num]
+            if isinstance(old, Trackable):
+                old._remove_observer(cb)
+
     def fill(self) -> None:
         """Fills the object map with the items available in the PDF's xref table."""
         self.initial_reference_map = {obj: (obj, gen) for (obj, gen) in self._pdf.xref.keys()}
         self.unresolved.clear()
+        self._observers.clear()
 
         for obj, gen in self.initial_reference_map.values():
             entry = self._pdf.xref[(obj, gen)]
@@ -172,6 +192,8 @@ class ObjectMap(UserDict[int, MapObject]):
             else:
                 self[obj] = PdfReference(obj, gen).with_resolver(self._pdf.get_object)
                 self.unresolved.add(obj)
+
+        self.dirty_objects.clear()
 
     def get_next_ref(self) -> PdfReference:
         """Creates a new reference based on the current object number in the map."""
@@ -191,6 +213,8 @@ class ObjectMap(UserDict[int, MapObject]):
     def delete(self, obj_num: int) -> MapObject | None:
         """Deletes object with number ``obj_num``. Returns the object if it
         exists, otherwise returns None."""
+        self._detach_tracker(obj_num)
+        self.dirty_objects.add(obj_num)
         return self.pop(obj_num, None)
 
     def free(self, obj_num: int) -> None:
@@ -206,6 +230,15 @@ class ObjectMap(UserDict[int, MapObject]):
             return resolved
 
         return value
+
+    def __setitem__(self, obj_num: int, value: MapObject) -> None:
+        is_resolving = obj_num in self.unresolved
+        self._detach_tracker(obj_num)
+        super().__setitem__(obj_num, value)
+        self._attach_tracker(obj_num, value)
+
+        if not is_resolving:
+            self.dirty_objects.add(obj_num)
 
 
 class PdfReader:
@@ -956,7 +989,7 @@ class PdfReader:
 
             assert isinstance(objstm, PdfStream)
 
-            if cache:
+            if cache and root_entry.objstm_number in self.objects.unresolved:
                 self.objects[root_entry.objstm_number] = objstm
                 self.objects.unresolved.discard(root_entry.objstm_number)
 
@@ -968,8 +1001,15 @@ class PdfReader:
             if cache:
                 self._objstm_cache[root_entry.objstm_number] = stm
 
+            obj = stm.get_object(root_entry.index_within, cache=cache)
             self._hot_references.remove(reference)
-            return stm.get_object(root_entry.index_within)
+
+            if cache:
+                self.objects[reference.object_number] = obj
+                self.objects.unresolved.discard(reference.object_number)
+                return self.objects[reference.object_number]
+
+            return obj
 
         self._hot_references.remove(reference)
         return PdfNull()

@@ -3,6 +3,8 @@ from typing import Any, cast
 
 from typing_extensions import Self
 
+from pdfnaut.cos.objects._tracking import Trackable
+
 from ...exceptions import PdfFilterError
 from ...filters import SUPPORTED_FILTERS
 from .base import PdfName, PdfNull, PdfObject
@@ -10,7 +12,7 @@ from .containers import PdfArray, PdfDictionary
 
 
 @dataclass
-class PdfStream:
+class PdfStream(Trackable):
     """A sequence of bytes that may be of unlimited length. Objects with a large
     amount of data like images or fonts are usually represented by streams
     (see ISO 32000-2:2020 § 7.3.8 "Stream objects")."""
@@ -21,8 +23,14 @@ class PdfStream:
     raw: bytes = field(repr=False)
     """The raw data in the stream."""
 
-    _crypt_params: PdfDictionary[str, Any] = field(default_factory=PdfDictionary, repr=False)
+    _crypt_params: PdfDictionary[str, Any] = field(
+        default_factory=PdfDictionary[str, Any], repr=False
+    )
     """Parameters specific to the Crypt filter."""
+
+    def __post_init__(self) -> None:
+        super().__init__()
+        self._attach(self.details)
 
     def decode(self) -> bytes:
         """Returns the decoded contents of the stream. If no filter is defined,
@@ -120,6 +128,7 @@ class PdfStream:
         if filters is None:
             self.raw = raw
             self.details["Length"] = len(self.raw)
+            self._notify()
             return
 
         if isinstance(filters, PdfName):
@@ -143,3 +152,4 @@ class PdfStream:
 
         self.raw = raw
         self.details["Length"] = len(self.raw)
+        self._notify()

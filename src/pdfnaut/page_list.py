@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Generator, Iterable, MutableSequence
+from collections.abc import Callable, Generator, Iterable, MutableSequence
 from typing import Any, Iterator, cast, overload
 
 from typing_extensions import Self
+
+from pdfnaut.cos.objects._tracking import Trackable
 
 from .common.copying import clone_into_document, copy_object
 from .cos.objects import PdfArray, PdfDictionary, PdfName, PdfReference
@@ -13,18 +15,23 @@ from .objects.page import Page
 
 
 def flatten_pages(
-    root: PdfDictionary, *, pdf: PdfReader | None = None
+    root: PdfDictionary,
+    on_pages_node: Callable[[PdfDictionary], None] | None = None,
+    *,
+    pdf: PdfReader | None = None,
 ) -> Generator[Page, None, None]:
     """Yields all :class:`.Page` objects within ``root`` and its descendants."""
 
     kids = cast(PdfArray, root["Kids"])
+    if on_pages_node is not None:
+        on_pages_node(root)
 
     for page_ref in cast(list[PdfReference], kids.data):
         page = cast(PdfDictionary, page_ref.get())
 
         type_ = cast(PdfName, page["Type"])
         if type_.value == b"Pages":
-            yield from flatten_pages(page, pdf=pdf)
+            yield from flatten_pages(page, on_pages_node, pdf=pdf)
         elif type_.value == b"Page":
             yield Page.from_dict(page, pdf=pdf, indirect_ref=page_ref)
 
@@ -52,16 +59,33 @@ class PageList(MutableSequence[Page]):
         self._pdf = pdf
         self._root_tree = root_tree
         self._root_tree_ref = root_tree_ref
-        self._indexed_page_cache = list(flatten_pages(self._root_tree, pdf=self._pdf))
+        self._indexed_page_cache = list(
+            flatten_pages(self._root_tree, self._watch_node, pdf=self._pdf)
+        )
+        self._version = 0
+        self._cached_version = 0
+
+    def _bump_version(self) -> None:
+        self._version += 1
 
     def _rebuild(self) -> list[Page]:
         old = {_page_key(p): p for p in self._indexed_page_cache}
         return [
-            old.get(_page_key(page), page) for page in flatten_pages(self._root_tree, pdf=self._pdf)
+            old.get(_page_key(page), page)
+            for page in flatten_pages(self._root_tree, self._watch_node, pdf=self._pdf)
         ]
 
+    def _watch_node(self, node: PdfDictionary) -> None:
+        node._add_observer(self._bump_version)
+        kids = node.data.get("Kids")
+        if isinstance(kids, Trackable):
+            kids._add_observer(self._bump_version)
+
     def _get_indexed_pages(self) -> list[Page]:
-        self._indexed_page_cache = self._rebuild()
+        if self._cached_version != self._version:
+            self._indexed_page_cache = self._rebuild()
+            self._cached_version = self._version
+
         return self._indexed_page_cache
 
     def __repr__(self) -> str:
