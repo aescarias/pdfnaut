@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from binascii import hexlify, unhexlify
 from codecs import BOM_UTF8, BOM_UTF16_BE
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Generic, Union, cast
 
@@ -94,6 +94,10 @@ class PdfReference(Generic[T]):
 
     def __str__(self) -> str:
         return f"{self.object_number} {self.generation} R"
+
+    def __iter__(self) -> Iterator[int]:
+        yield self.object_number
+        yield self.generation
 
 
 Operand = Union[

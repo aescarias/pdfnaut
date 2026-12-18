@@ -15,6 +15,7 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 - Mutable COS containers (`PdfDictionary`, `PdfArray`, and `PdfStream`) are no longer hashable.
 - PDF objects no longer inherit from `PdfDictionary`. Accessing the underlying dictionary can be done via the `_raw` attribute.
 - Make `PdfReference` and `PdfOperator` immutable objects. `PdfReference.with_resolver` returns a new object rather than mutating in-place.
+- Make `PdfReference` iterable, allowing `tuple(ref)` and `obj_num, gen_num = ref`.
 - `PageList` and `OutlineList` now use a version counter for cache invalidation rather than hashing.
 - Split `PdfModel` equality semantics into `ValueModel` (dictionary value equality) and `IndirectModel` (document/indirect-object identity equality).
 

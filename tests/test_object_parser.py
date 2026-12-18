@@ -117,4 +117,10 @@ def test_array() -> None:
 
 
 def test_indirect_reference() -> None:
+    # test deserialization
     assert _parse_objects(b"2 0 R") == [PdfReference(2, 0)]
+
+    # test that references are iterable
+    ref = PdfReference(5, 1)
+    obj_num, gen_num = ref
+    assert obj_num == 5 and gen_num == 1
