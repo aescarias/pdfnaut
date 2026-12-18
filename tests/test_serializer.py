@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from pdfnaut.cos.objects import (
     FreeXRefEntry,
     InUseXRefEntry,
@@ -16,7 +18,8 @@ from pdfnaut.cos.objects import (
     PdfStream,
 )
 from pdfnaut.cos.objects.xref import PdfXRefSection
-from pdfnaut.cos.serializer import PdfSerializer, serialize
+from pdfnaut.cos.serializer import PdfSerializer, serialize, serialize_numeric
+from pdfnaut.exceptions import PdfWriteError
 
 
 def test_null_and_boolean() -> None:
@@ -31,11 +34,34 @@ def test_numeric() -> None:
     assert serialize(46) == b"46"
     assert serialize(3.1415) == b"3.1415"
 
+    # str(0.00001) is 1e-05; this checks that numbers in exponential form
+    # (which the PDF spec does not allow) do not appear in a PDF.
+    assert serialize(0.00001) == b"0.00001"
+
+    # PDF has no representation for NaN and Infinity, so it would be
+    # incorrect to write them.
+    for non_finite in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(PdfWriteError, match="non-finite"):
+            serialize(non_finite)
+
+    # booleans must be rejected explicitly, as they are a subclass of int
+    for boolean in (True, False):
+        with pytest.raises(PdfWriteError, match="bool is not a valid numeric type"):
+            serialize_numeric(boolean)
+
 
 def test_name_object() -> None:
     assert serialize(PdfName(b"Type")) == b"/Type"
     assert serialize(PdfName(b"Lime Green")) == b"/Lime#20Green"
     assert serialize(PdfName(b"F#")) == b"/F#23"
+
+    # Low bytes (< 0x10) must be zero-padded to two hex digits (e.g. #0a, not #a).
+    assert serialize(PdfName(b"A\nB")) == b"/A#0aB"
+    assert serialize(PdfName(b"\x00")) == b"/#00"
+
+    # PDF delimiters and non-ASCII bytes must be #-escaped.
+    assert serialize(PdfName(b"a/b[c](d)<e>{f}%g")) == b"/a#2fb#5bc#5d#28d#29#3ce#3e#7bf#7d#25g"
+    assert serialize(PdfName(b"caf\xe9")) == b"/caf#e9"
 
 
 def test_literal_string() -> None:
@@ -54,6 +80,7 @@ def test_literal_string() -> None:
 
     # keep_ascii
     assert serialize(b"Espa\xf1ol", params={"keep_ascii": True}) == b"(Espa\\361ol)"
+    assert serialize(b"Espa\xf1ol", params={"keep_ascii": False}) == b"(Espa\xf1ol)"
 
 
 def test_hex_string() -> None:

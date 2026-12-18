@@ -19,6 +19,16 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 - `PageList` and `OutlineList` now use a version counter for cache invalidation rather than hashing.
 - Split `PdfModel` equality semantics into `ValueModel` (dictionary value equality) and `IndirectModel` (document/indirect-object identity equality).
 
+### Fixes
+
+- Zero-pad two-digit hex escapes and escape PDF delimiters when serializing PDF names (`PdfName`).
+- Reject non-finite numbers and booleans when serializing PDF numeric objects via `serialize_numeric`.
+- Format floats in fixed-point notation when writing PDF real numbers; previous behavior serialized `0.00001` as `1e-5` which is invalid.
+- Return empty list from `generate_xref_section` when given no rows; previous behavior would raise `IndexError`.
+- Handle empty cross-reference tables during compressed XRef serialization by defaulting to empty content and `[1, 1, 1]` byte widths.
+- Properly derive object number to store compressed XRef stream on serialization by computing the highest object number across non-empty subsections; previous behavior could compute the wrong object number and potentially obscure an existing object.
+- Preserve XRef stream dictionary fields after merging trailer entries during compressed XRef serialization; previous behavior allowed the trailer to overwrite the computed entries.
+
 ## [0.14.1] (2026-12-12)
 
 ### Fixes

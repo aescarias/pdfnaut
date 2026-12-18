@@ -24,7 +24,7 @@ Next, we define the objects in the PDF. The first object (1, 0) will include our
 
 .. code-block:: python
 
-    objects: list[tuple[int, int], PdfObject] = {}
+    objects: dict[tuple[int, int], PdfObject] = {}
     
     objects[(1, 0)] = PdfDictionary({
         "Type": PdfName(b"Catalog"),

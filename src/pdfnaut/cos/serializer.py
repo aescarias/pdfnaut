@@ -1,5 +1,6 @@
 from collections import defaultdict
 from io import BytesIO
+from math import isfinite
 from typing import Any, Literal
 
 from ..cos.objects.base import PdfHexString, PdfName, PdfNull, PdfObject, PdfReference
@@ -14,7 +15,10 @@ from ..cos.objects.xref import (
     PdfXRefSubsection,
 )
 from ..exceptions import PdfWriteError
-from .lexer import ESCAPE_MAP
+from .lexer import DELIMITERS, ESCAPE_MAP
+
+REVERSE_ESCAPE_MAP = {v: k for k, v in ESCAPE_MAP.items()}
+NAME_DELIMITERS = DELIMITERS + b"#{}"
 
 
 def serialize_null(_) -> bytes:
@@ -27,12 +31,11 @@ def serialize_bool(boolean: bool) -> bytes:
 
 def serialize_literal_string(byte_str: bytes, *, keep_ascii: bool = False) -> bytes:
     output = bytearray()
-    escape = {v: k for k, v in ESCAPE_MAP.items()}
 
     for char in byte_str:
         char = char.to_bytes(1, "big")
 
-        if (esc := escape.get(char)) is not None:
+        if (esc := REVERSE_ESCAPE_MAP.get(char)) is not None:
             # character needs to be escaped
             output += b"\\" + esc
         elif keep_ascii and not char.isascii():
@@ -46,16 +49,15 @@ def serialize_literal_string(byte_str: bytes, *, keep_ascii: bool = False) -> by
 
 
 def serialize_name(name: PdfName) -> bytes:
-    output = b"/"
+    output = bytearray(b"/")
 
-    for char in name.value:
-        char = char.to_bytes(1, "big")
-        if char.isalnum():
-            output += char
+    for byte in name.value:
+        if 0x21 <= byte <= 0x7E and byte not in NAME_DELIMITERS:
+            output.append(byte)
         else:
-            output += rf"#{ord(char):x}".encode()
+            output.extend(f"#{byte:02x}".encode("ascii"))
 
-    return output
+    return bytes(output)
 
 
 def serialize_hex_string(string: PdfHexString) -> bytes:
@@ -67,7 +69,20 @@ def serialize_indirect_ref(reference: PdfReference) -> bytes:
 
 
 def serialize_numeric(number: int | float) -> bytes:
-    return str(number).encode()
+    if isinstance(number, bool):
+        raise PdfWriteError("bool is not a valid numeric type")
+
+    if not isfinite(number):
+        raise PdfWriteError(f"cannot represent non-finite number: {number}")
+
+    if isinstance(number, int):
+        return str(number).encode("ascii")
+
+    text = format(number, "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+
+    return (text or "0").encode("ascii")
 
 
 def serialize_array(array: PdfArray) -> bytes:
@@ -120,6 +135,11 @@ def serialize(object_: PdfObject, *, params: dict[str, Any] | None = None) -> by
         return serialize_stream(object_, eol=params["eol"])
 
     raise PdfWriteError(f"Cannot serialize type {type(object_)}")
+
+
+def _max_byte_width(col: tuple[int, ...]) -> int:
+    max_val = max(col, default=0)
+    return ((max_val.bit_length() + 7) // 8) or 1
 
 
 class PdfSerializer:
@@ -194,6 +214,9 @@ class PdfSerializer:
         :meth:`.write_standard_xref_section` or :meth:`.write_compressed_xref_section`.
         """
         rows = sorted(rows, key=lambda entry: entry[0])
+        if not rows:
+            return []
+
         subsections: defaultdict[int, list[tuple[int, PdfXRefEntry]]] = defaultdict(list)
 
         first_obj_num = rows[0][0]
@@ -254,9 +277,14 @@ class PdfSerializer:
         """
         indices: PdfArray[PdfArray[int]] = PdfArray()
         table_rows: list[list[int]] = []
+        max_objnum = 0
 
         for subsection in section.subsections:
             indices.append(PdfArray([subsection.first_obj_number, subsection.count]))
+            if subsection.count > 0:
+                last_objnum = subsection.first_obj_number + subsection.count - 1
+                if last_objnum > max_objnum:
+                    max_objnum = last_objnum
 
             for entry in subsection.entries:
                 if isinstance(entry, FreeXRefEntry):
@@ -265,32 +293,32 @@ class PdfSerializer:
                     table_rows.append([1, entry.offset, entry.generation])
                 elif isinstance(entry, CompressedXRefEntry):
                     table_rows.append([2, entry.objstm_number, entry.index_within])
+                else:
+                    raise PdfWriteError(f"cannot write xref entry of type {type(entry)}")
 
-        def max_byte_width(col: tuple[int, ...]) -> int:
-            return ((max(col).bit_length() + 7) // 8) or 1
+        if table_rows:
+            widths = [_max_byte_width(column) for column in zip(*table_rows)]
+            content_per_row = []
+            for row in table_rows:
+                content_per_row.append(
+                    b"".join(item.to_bytes(widths[idx], "big") for idx, item in enumerate(row))
+                )
 
-        widths = [max_byte_width(column) for column in zip(*table_rows)]
-        content_per_row = []
-        for row in table_rows:
-            content_per_row.append(
-                b"".join(item.to_bytes(widths[idx], "big") for idx, item in enumerate(row))
-            )
+            contents = b"".join(content_per_row)
+        else:
+            widths = [1, 1, 1]
+            contents = b""
 
-        contents = b"".join(content_per_row)
-
-        stream = PdfStream(
-            PdfDictionary(
-                Type=PdfName(b"XRef"),
-                W=PdfArray(widths),
-                Index=PdfArray(sum(indices, start=PdfArray())),
-                Length=len(contents),
-                **section.trailer.data,
-            ),
-            contents,
+        stream = PdfStream(section.trailer, contents)
+        stream.details |= PdfDictionary(
+            Type=PdfName(b"XRef"),
+            W=PdfArray(widths),
+            Index=PdfArray(sum(indices, start=PdfArray())),
+            Length=len(contents),
         )
 
-        highest_objnum = sum(max(indices, key=sum))
-        return self.write_object((highest_objnum, 0), stream)
+        xref_objnum = max_objnum + 1
+        return self.write_object((xref_objnum, 0), stream)
 
     def write_trailer(
         self, trailer: PdfDictionary | None = None, startxref: int | None = None
