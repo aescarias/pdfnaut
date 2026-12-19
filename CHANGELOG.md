@@ -8,7 +8,8 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 ### Additions
 
 - Observer-based dirty tracking system for mutable COS containers.
-- Add `CoordSystem` and `CoordinateTransformer` to support PDF- and image-space coordinates for pages, annotations, and destinations; PDF space remains the default.
+- `CoordSystem` and `CoordinateTransformer` to support PDF- and image-space coordinates for pages, annotations, and destinations; PDF space remains the default.
+- `ascii_strings` option in `PdfSerializer`.
 
 ### Changes
 
@@ -18,6 +19,10 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 - Make `PdfReference` iterable, allowing `tuple(ref)` and `obj_num, gen_num = ref`.
 - `PageList` and `OutlineList` now use a version counter for cache invalidation rather than hashing.
 - Split `PdfModel` equality semantics into `ValueModel` (dictionary value equality) and `IndirectModel` (document/indirect-object identity equality).
+- Replace `params` dict in `serialize` with explicit `eol` and keyword-only `keep_ascii` arguments, requiring `eol` when serializing `PdfStream` objects.
+- Refactor `PdfSerializer.generate_xref_section` to group contiguous object numbers in a single pass and raise `PdfWriteError` on duplicate object numbers.
+- Standardize ASCII encoding for PDF syntax in `PdfSerializer`.
+- Reject negative `startxref` in `PdfSerializer.write_trailer`.
 
 ### Fixes
 

@@ -79,8 +79,8 @@ def test_literal_string() -> None:
     )
 
     # keep_ascii
-    assert serialize(b"Espa\xf1ol", params={"keep_ascii": True}) == b"(Espa\\361ol)"
-    assert serialize(b"Espa\xf1ol", params={"keep_ascii": False}) == b"(Espa\xf1ol)"
+    assert serialize(b"Espa\xf1ol", keep_ascii=True) == b"(Espa\\361ol)"
+    assert serialize(b"Espa\xf1ol", keep_ascii=False) == b"(Espa\xf1ol)"
 
 
 def test_hex_string() -> None:
@@ -113,14 +113,11 @@ def test_array() -> None:
 def test_stream() -> None:
     # Make sure it's written correctly
     stream = PdfStream(PdfDictionary({"Length": 11}), b"Hello World")
-    assert (
-        serialize(stream, params={"eol": b"\r\n"})
-        == b"<</Length 11>>\r\nstream\r\nHello World\r\nendstream"
-    )
+    assert serialize(stream, eol=b"\r\n") == b"<</Length 11>>\r\nstream\r\nHello World\r\nendstream"
 
     # Make sure filters are applied
     stream = PdfStream.create(b"Hello, world!", PdfDictionary({"Filter": PdfName(b"FlateDecode")}))
-    assert serialize(stream, params={"eol": b"\r\n"}) == (
+    assert serialize(stream, eol=b"\r\n") == (
         b"<</Filter /FlateDecode /Length 21>>\r\n"
         + b"stream\r\n"
         + b"x\x9c\xf3H\xcd\xc9\xc9\xd7Q(\xcf/\xcaIQ\x04\x00 ^\x04\x8a\r\n"

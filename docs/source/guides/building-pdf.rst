@@ -14,7 +14,7 @@ We first create an instance of the serializer and append the PDF header. All PDF
 
 .. code-block:: python
 
-    builder = PDFSerializer()
+    builder = PdfSerializer()
     builder.write_header("1.7")
 
 Defining our Objects
@@ -98,7 +98,7 @@ In the previous section, we defined the objects. This does not write them, thoug
 
     for (obj_num, gen_num), item in objects.items():
         offset = builder.write_object((obj_num, gen_num), item)
-        rows.append((obj_num, InUseXRefEntry(offset, gen_num)))
+        section.append((obj_num, InUseXRefEntry(offset, gen_num)))
 
     subsections = builder.generate_xref_section(section)
 
@@ -120,4 +120,4 @@ We then write the trailer and the startxref offset using :meth:`~pdfnaut.cos.ser
     builder.write_eof()
 
     with open("serialized.pdf", "wb") as fp:
-        fp.write(builder.content)
+        fp.write(builder.content.getvalue())
