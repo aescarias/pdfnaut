@@ -7,6 +7,7 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 
 ### Additions
 
+- Page-tree inheritance for `CropBox`, `MediaBox`, `Resources`, and `Rotate`.
 - Named actions (`NamedAction`).
 - Observer-based dirty tracking system for mutable COS containers.
 - `CoordSystem` and `CoordinateTransformer` to support PDF- and image-space coordinates for pages, annotations, and destinations; PDF space remains the default.
@@ -24,6 +25,13 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 - Refactor `PdfSerializer.generate_xref_section` to group contiguous object numbers in a single pass and raise `PdfWriteError` on duplicate object numbers.
 - Standardize ASCII encoding for PDF syntax in `PdfSerializer`.
 - Reject negative `startxref` in `PdfSerializer.write_trailer`.
+- Accept any `Sequence[float]` when setting page boxes.
+- Normalize `Page.rotation` values on read/write.
+- Use string enum instead of string literals in `Page.tab_order`.
+- Initialize an empty `/Resources` dictionary when constructing a new `Page`.
+- Remove `pdf` and `indirect_ref` from `Page.__init__`.
+- Require keyword arguments for optional `Page.from_dict` parameters.
+- Ignore null-like entries in `Contents` arrays.
 
 ### Fixes
 
