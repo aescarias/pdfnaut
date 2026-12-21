@@ -7,6 +7,7 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 
 ### Additions
 
+- Named actions (`NamedAction`).
 - Observer-based dirty tracking system for mutable COS containers.
 - `CoordSystem` and `CoordinateTransformer` to support PDF- and image-space coordinates for pages, annotations, and destinations; PDF space remains the default.
 - `ascii_strings` option in `PdfSerializer`.

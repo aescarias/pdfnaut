@@ -1,4 +1,4 @@
-from .actions import Action, ActionKind, GoToAction, URIAction
+from .actions import Action, ActionKind, GoToAction, NamedAction, NamedActionType, URIAction
 from .annotations import (
     Annotation,
     AnnotationBorderStyle,
@@ -27,6 +27,8 @@ __all__ = (
     "DestinationKind",
     "GoToAction",
     "URIAction",
+    "NamedAction",
+    "NamedActionType",
     "PageLayout",
     "PageMode",
     "Page",

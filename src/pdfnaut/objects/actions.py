@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from enum import Enum
 from typing import Annotated, ClassVar, Literal, cast
 
 from typing_extensions import Self
@@ -43,15 +44,20 @@ def action_into(mapping: PdfDictionary) -> Action:
         return GoToAction.from_dict(mapping)
     elif subtype == "URI":
         return URIAction.from_dict(mapping)
+    elif subtype == "Named":
+        return NamedAction.from_dict(mapping)
 
     return Action.from_dict(mapping)
 
 
 @dictmodel
 class Action(ValueModel):
-    """An action instructs the PDF reader to perform an action such as opening an
-    application, going to a page in the document, or playing a sound, when activating
-    an annotation or outline item.
+    """An action specifies an operation to perform when a PDF action is triggered,
+    such as navigating to a destination or resolving a URI.
+
+    This is the generic model for action types without a dedicated subclass. When
+    constructing it directly, provide an explicit ``subtype``. Use a specialized
+    subclass when one is available.
 
     See ISO 32000-2:2020 § 12.6 "Actions" for details.
     """
@@ -78,7 +84,7 @@ class Action(ValueModel):
     subtype: Annotated[ActionKind, "name"] = field("S", init=False, repr_=False)
     """The type of action.
     
-    Refer to ISO 32000-2:2020 "Table 201 - Action types" for available types.
+    ISO 32000-2:2020 Table 201 lists the standardized action types.
     """
 
     next_action: list[Action] | Action | None = field(
@@ -88,7 +94,7 @@ class Action(ValueModel):
 
     @classmethod
     def from_dict(cls, mapping: PdfDictionary) -> Self:
-        action = cls()
+        action = cls.__new__(cls)
         action._raw = mapping
         return action
 
@@ -140,16 +146,10 @@ class GoToAction(Action):
     )
     """The destination to jump to."""
 
-    @classmethod
-    def from_dict(cls, mapping: PdfDictionary) -> Self:
-        action = cls(Destination())
-        action._raw = mapping
-        return action
-
 
 @dictmodel
 class URIAction(Action):
-    """A URI action causes a URI or uniform resource identifier to be resolved.
+    """A URI action causes a URI (uniform resource identifier) to be resolved.
 
     See ISO 32000-2:2020 § 12.6.4.8 "URI actions" for details.
     """
@@ -162,8 +162,44 @@ class URIAction(Action):
     is_map: bool = False
     """Whether to track the mouse position when the URI is resolved."""
 
-    @classmethod
-    def from_dict(cls, mapping: PdfDictionary) -> Self:
-        action = cls("")
-        action._raw = mapping
-        return action
+
+class NamedActionType(str, Enum):
+    """The type of named action to execute."""
+
+    NEXT_PAGE = "NextPage"
+    PREV_PAGE = "PrevPage"
+    FIRST_PAGE = "FirstPage"
+    LAST_PAGE = "LastPage"
+
+    def __str__(self) -> str:
+        return self.value
+
+
+@dictmodel
+class NamedAction(Action):
+    """A named action is one of several predefined actions that an interactive
+    PDF reader shall support.
+
+    See ISO 32000-2:2020 § 12.6.4.12 "Named actions" for details.
+    """
+
+    ACTION_SUBTYPE: ClassVar[ActionKind] = "Named"
+
+    @staticmethod
+    def _get_name(action_name: PdfName) -> NamedActionType | str:
+        name = cast(PdfName, action_name).value.decode()
+
+        if name in list(NamedActionType):
+            return NamedActionType(name)
+
+        return name
+
+    @staticmethod
+    def _set_name(action_name: NamedActionType | str) -> PdfName:
+        return PdfName(action_name.encode())
+
+    name: NamedActionType | str = field("N", encoder=_set_name, decoder=_get_name)
+    """The named action to execute.
+    
+    ISO 32000-2:2020 Table 216 lists the standardized named actions.
+    """
