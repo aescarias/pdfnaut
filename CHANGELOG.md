@@ -35,6 +35,7 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 
 ### Fixes
 
+- Return `EllipseAnnotation` in `AnnotationList`.
 - Zero-pad two-digit hex escapes and escape PDF delimiters when serializing PDF names (`PdfName`).
 - Reject non-finite numbers and booleans when serializing PDF numeric objects via `serialize_numeric`.
 - Format floats in fixed-point notation when writing PDF real numbers; previous behavior serialized `0.00001` as `1e-5` which is invalid.

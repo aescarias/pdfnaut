@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING, Literal, cast, get_args, overload
 
 from typing_extensions import Self
 
-from pdfnaut.common.coords import CoordMode, CoordSystem
-from pdfnaut.common.dictmodels import IndirectModel, ValueModel, dictmodel, field
+from pdfnaut.common.coords import CoordMode, CoordSystem, RectTuple
+from pdfnaut.common.dictmodels import IndirectModel, dictmodel, field
 from pdfnaut.cos.objects.base import PdfName, PdfReference
 from pdfnaut.cos.objects.containers import PdfArray, PdfDictionary
 from pdfnaut.cos.reader import PdfReader
@@ -54,7 +54,7 @@ AnnotationKind = Literal[MarkupAnnotationKind | NonMarkupAnnotationKind]
 
 
 class AnnotationFlags(enum.IntFlag):
-    """Flags for a particular annotation.
+    """Flags defining the characteristics of an annotation.
 
     See ISO 32000-2:2020 § 12.5.3 "Annotation flags" for details.
     """
@@ -63,40 +63,43 @@ class AnnotationFlags(enum.IntFlag):
     """A default value meaning that no flags are set."""
 
     INVISIBLE = 1 << 0
-    """If the annotation is non-standard, do not render or print the annotation.
+    """If set, do not render or print the annotation. If clear, render the
+    annotation according to its appearance stream, if any.
     
-    If this flag is clear, the annotation shall be rendered according to its 
-    appearance stream.
+    Applies only to annotations which do not belong to any of the standard
+    annotation types and for which no handler is available.
     """
 
     HIDDEN = 1 << 1
     """Do not render the annotation or allow user interaction with it."""
 
     PRINT = 1 << 2
-    """Print the annotation when the page is printed unless :attr:`.AnnotationFlags.HIDDEN` 
-    is set. If clear, do not print the annotation."""
+    """If set, print the annotation when the page is printed, unless 
+    :attr:`AnnotationFlags.HIDDEN` is also set. If clear, do not print 
+    the annotation."""
 
     NO_ZOOM = 1 << 3
-    """Do not scale the annotation's appearance to the page's zoom factor."""
+    """Do not scale the annotation's appearance to match the page's zoom factor."""
 
     NO_ROTATE = 1 << 4
-    """Do not rotate the annotation to match the page's rotation."""
+    """Do not rotate the annotation's appearance to match the page's rotation."""
 
     NO_VIEW = 1 << 5
     """Do not render the annotation or allow user interaction with it, but still
-    allow printing according to the :attr:`.AnnotationFlags.PRINT` flag."""
+    allow printing according to the :attr:`AnnotationFlags.PRINT` flag."""
 
     READ_ONLY = 1 << 6
-    """Do not allow user interaction with the annotation. This is ignored for Widget
-    annotations."""
+    """Do not allow user interaction with the annotation. This flag is ignored 
+    for widget annotations."""
 
     LOCKED = 1 << 7
-    """Do not allow the annotation to be removed or its properties to be modified
-    but still allow its contents to be modified."""
+    """Do not allow the annotation to be deleted or its properties (such as
+    position and size) to be modified, but still allow its contents to be
+    modified."""
 
     TOGGLE_NO_VIEW = 1 << 8
-    """Toggle the :attr:`.AnnotationFlags.NO_VIEW` flag when selecting or hovering 
-    over the annotation."""
+    """Toggle the :attr:`.AnnotationFlags.NO_VIEW` flag when selecting or 
+    hovering over the annotation."""
 
     LOCKED_CONTENTS = 1 << 9
     """Do not allow the contents of the annotation to be modified."""
@@ -155,11 +158,23 @@ class Annotation(IndirectModel):
         mapping: PdfDictionary,
         *,
         indirect_ref: PdfReference | None = None,
+        bound_page: Page | None = None,
+        coord_system: CoordMode = CoordSystem.PDF,
     ) -> Self:
-        dictionary = cls("Text", [0, 0, 0, 0], "", "", indirect_ref=indirect_ref)
-        dictionary._raw = mapping
+        annotation = cls.__new__(cls)
+        IndirectModel.__init__(annotation)
 
-        return dictionary
+        annotation._raw = mapping
+        annotation.indirect_ref = indirect_ref
+
+        annotation._bound_page = None
+        source = CoordSystem(coord_system)
+        annotation._pending_coord_system = source if source is not CoordSystem.PDF else None
+
+        if bound_page is not None:
+            annotation._attach_to_page(bound_page)
+
+        return annotation
 
     def __init__(
         self,
@@ -190,7 +205,7 @@ class Annotation(IndirectModel):
 
     def _attach_to_page(self, page: Page) -> None:
         if self._pending_coord_system is not None:
-            rect = tuple(self._raw["Rect"])
+            rect = RectTuple(cast(PdfArray[float], self._raw["Rect"]))
             self._raw["Rect"] = PdfArray(
                 page._transformer.to_pdf_rect(rect, self._pending_coord_system)
             )
@@ -201,7 +216,7 @@ class Annotation(IndirectModel):
     @property
     def rect(self) -> list[float]:
         """A rectangle specifying the location of the annotation in the page."""
-        rect = tuple(self._raw["Rect"])
+        rect = RectTuple(cast(PdfArray[float], self._raw["Rect"]))
         if self._bound_page is None:
             return list(rect)
 
@@ -211,7 +226,7 @@ class Annotation(IndirectModel):
 
     @rect.setter
     def rect(self, value: Iterable[float]) -> None:
-        rect = tuple(value)
+        rect = RectTuple(value)
         if self._bound_page is None:
             pdf_rect = rect
         else:
@@ -223,7 +238,11 @@ class Annotation(IndirectModel):
 
 
 def annotation_into(
-    annot: PdfDictionary, *, indirect_ref: PdfReference | None = None
+    annot: PdfDictionary,
+    *,
+    indirect_ref: PdfReference | None = None,
+    bound_page: Page | None = None,
+    coord_system: CoordMode = CoordSystem.PDF,
 ) -> Annotation:
     """Converts a mapping ``annot`` into an instance of :class:`.Annotation` or
     one of its subclasses according to the annotation subtype."""
@@ -232,128 +251,22 @@ def annotation_into(
 
     subtype = cast(PdfName, annot["Subtype"]).value.decode()
 
+    kwargs = {"indirect_ref": indirect_ref, "bound_page": bound_page, "coord_system": coord_system}
+
     if subtype == "Link":
-        return non_markup.LinkAnnotation.from_dict(annot, indirect_ref=indirect_ref)
+        return non_markup.LinkAnnotation.from_dict(annot, **kwargs)
     elif subtype == "Text":
-        return markup.TextAnnotation.from_dict(annot, indirect_ref=indirect_ref)
+        return markup.TextAnnotation.from_dict(annot, **kwargs)
     elif subtype == "Line":
-        return markup.LineAnnotation.from_dict(annot, indirect_ref=indirect_ref)
+        return markup.LineAnnotation.from_dict(annot, **kwargs)
     elif subtype == "Square":
-        return markup.RectangleAnnotation.from_dict(annot, indirect_ref=indirect_ref)
+        return markup.RectangleAnnotation.from_dict(annot, **kwargs)
+    elif subtype == "Circle":
+        return markup.EllipseAnnotation.from_dict(annot, **kwargs)
     elif subtype in get_args(MarkupAnnotationKind):
-        return markup.MarkupAnnotation.from_dict(annot, indirect_ref=indirect_ref)
+        return markup.MarkupAnnotation.from_dict(annot, **kwargs)
     else:
-        return Annotation.from_dict(annot, indirect_ref=indirect_ref)
-
-
-class BorderStyleType(str, enum.Enum):
-    """The border style type applied to an annotation via :class:`.AnnotationBorderStyle`."""
-
-    SOLID = "S"
-    """A solid rectangle."""
-
-    DASHED = "D"
-    """A dashed rectangle specified by :attr:`.AnnotationBorderStyle.dash_pattern`."""
-
-    BEVELED = "B"
-    """A simulated embossed (beveled) rectangle."""
-
-    INSET = "I"
-    """A simulated engraved (inset) rectangle."""
-
-    UNDERLINE = "U"
-    """An underline."""
-
-    def __str__(self) -> str:
-        return self.value
-
-
-@dictmodel
-class AnnotationBorderStyle(ValueModel):
-    """The border style for the outline that surrounds an annotation.
-
-    See ISO 32000-2:2020 § 12.5.4 "Border styles" for details.
-    """
-
-    width: float = field("W", default=1)
-    """The border width in points."""
-
-    @staticmethod
-    def _get_style(style_name: PdfName) -> BorderStyleType | str:
-        name = cast(PdfName, style_name).value.decode()
-
-        if name in list(BorderStyleType):
-            return BorderStyleType(name)
-
-        return name
-
-    @staticmethod
-    def _set_style(style: BorderStyleType | str) -> PdfName:
-        return PdfName(style.encode())
-
-    style: BorderStyleType | str = field(
-        "S", default=BorderStyleType.SOLID, encoder=_set_style, decoder=_get_style
-    )
-    """The border style."""
-
-    dash_pattern: list[int] | None = field("D", default=None, encoder=PdfArray, decoder=list)
-    """The dash pattern that will be used for the border if the style specified
-    is dashed. The array consists of alternating dashes and gaps. The dash phase
-    is not specified and is assumed to be zero."""
-
-    @classmethod
-    def from_dict(cls, mapping: PdfDictionary) -> Self:
-        border_style = cls()
-        border_style._raw = mapping
-        return border_style
-
-
-class BorderEffectType(str, enum.Enum):
-    """The border effect type to be applied to an annotation."""
-
-    CLOUDY = "C"
-    """The annotation's border shall be drawn as a series of convex curved
-    line segments in a manner that resembles the appearance of a cloud."""
-
-    NONE = "S"
-    """No effect shall be applied; styling shall be determined by the 
-    annotation border style."""
-
-    def __str__(self) -> str:
-        return self.value
-
-
-@dictmodel
-class AnnotationBorderEffect(ValueModel):
-    """The border effect dictionary, as described in ISO 32000-2:2020 § 12.5.4 "Border styles"."""
-
-    @staticmethod
-    def _get_type(type_name: PdfName) -> BorderEffectType | str:
-        name = cast(PdfName, type_name).value.decode()
-
-        if name in list(BorderEffectType):
-            return BorderEffectType(name)
-
-        return name
-
-    @staticmethod
-    def _set_type(type_: BorderEffectType | str) -> PdfName:
-        return PdfName(type_.encode())
-
-    type: BorderEffectType | str | None = field(
-        "S", default=None, encoder=_set_type, decoder=_get_type
-    )
-    """The border effect that will be applied to the annotation."""
-
-    intensity: int = field("I", default=0)
-    """For :attr:`.BorderEffectType.CLOUDY`, the intensity of the effect, in the 
-    range of 0 to 2."""
-
-    @classmethod
-    def from_dict(cls, mapping: PdfDictionary) -> Self:
-        effect = cls()
-        effect._raw = mapping
-        return effect
+        return Annotation.from_dict(annot, **kwargs)
 
 
 class AnnotationList(MutableSequence[Annotation]):
@@ -462,8 +375,6 @@ class AnnotationList(MutableSequence[Annotation]):
 
             if self.page is not None:
                 annot._attach_to_page(self.page)
-                if self.page.indirect_ref is not None:
-                    annot._raw["P"] = self.page.indirect_ref
 
             if annot.indirect_ref is not None:
                 references.append(annot.indirect_ref)

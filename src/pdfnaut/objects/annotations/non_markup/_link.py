@@ -4,8 +4,6 @@ from collections.abc import Iterable
 from enum import Enum
 from typing import TYPE_CHECKING, cast
 
-from typing_extensions import Self
-
 from pdfnaut.common.coords import CoordMode, CoordSystem
 from pdfnaut.common.dictmodels import dictmodel, field
 from pdfnaut.cos.objects.base import PdfName, PdfReference, is_null_like
@@ -65,26 +63,6 @@ class LinkAnnotation(Annotation):
         decoder=_get_highlight,
     )
     """The annotation's highlight mode."""
-
-    @classmethod
-    def from_dict(
-        cls,
-        mapping: PdfDictionary,
-        *,
-        indirect_ref: PdfReference | None = None,
-        bound_page: Page | None = None,
-        coord_system: CoordMode = CoordSystem.PDF,
-    ) -> Self:
-        annot = cls(
-            [0, 0, 0, 0],
-            "",
-            "",
-            indirect_ref=indirect_ref,
-            bound_page=bound_page,
-            coord_system=coord_system,
-        )
-        annot._raw = mapping
-        return annot
 
     def __init__(
         self,

@@ -1,15 +1,17 @@
 from .base import (
     Annotation,
-    AnnotationBorderEffect,
-    AnnotationBorderStyle,
     AnnotationFlags,
     AnnotationKind,
     AnnotationList,
-    BorderEffectType,
-    BorderStyleType,
     MarkupAnnotationKind,
     NonMarkupAnnotationKind,
     annotation_into,
+)
+from .border_style import (
+    AnnotationBorderEffect,
+    AnnotationBorderStyle,
+    BorderEffectType,
+    BorderStyleType,
 )
 from .markup import (
     AnnotationReplyType,
@@ -25,16 +27,17 @@ from .non_markup import LinkAnnotation, LinkHighlightMode
 __all__ = (
     # base
     "Annotation",
-    "AnnotationBorderEffect",
-    "AnnotationBorderStyle",
     "AnnotationFlags",
     "AnnotationKind",
     "AnnotationList",
-    "BorderEffectType",
-    "BorderStyleType",
     "MarkupAnnotationKind",
     "NonMarkupAnnotationKind",
     "annotation_into",
+    # border
+    "AnnotationBorderEffect",
+    "AnnotationBorderStyle",
+    "BorderEffectType",
+    "BorderStyleType",
     # markup
     "AnnotationReplyType",
     "EllipseAnnotation",
