@@ -12,9 +12,11 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 - Observer-based dirty tracking system for mutable COS containers.
 - `CoordSystem` and `CoordinateTransformer` to support PDF- and image-space coordinates for pages, annotations, and destinations; PDF space remains the default.
 - `ascii_strings` option in `PdfSerializer`.
+- `Page.annotations` setter.
 
 ### Changes
 
+- `Page.annotations` no longer returns `None` for pages without annotations, but rather an empty sequence.
 - Mutable COS containers (`PdfDictionary`, `PdfArray`, and `PdfStream`) are no longer hashable.
 - PDF objects no longer inherit from `PdfDictionary`. Accessing the underlying dictionary can be done via the `_raw` attribute.
 - Make `PdfReference` and `PdfOperator` immutable objects. `PdfReference.with_resolver` returns a new object rather than mutating in-place.
@@ -46,6 +48,10 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 - Handle empty cross-reference tables during compressed XRef serialization by defaulting to empty content and `[1, 1, 1]` byte widths.
 - Properly derive object number to store compressed XRef stream on serialization by computing the highest object number across non-empty subsections; previous behavior could compute the wrong object number and potentially obscure an existing object.
 - Preserve XRef stream dictionary fields after merging trailer entries during compressed XRef serialization; previous behavior allowed the trailer to overwrite the computed entries.
+
+### Removals
+
+- `Page.new_annotations()`. Use `page.annotations = []` instead.
 
 ## [0.14.1] (2026-12-12)
 

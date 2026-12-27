@@ -8,7 +8,7 @@ from typing_extensions import Self
 
 from pdfnaut.common.coords import CoordMode, CoordSystem, RectTuple
 from pdfnaut.common.dictmodels import IndirectModel, dictmodel, field
-from pdfnaut.cos.objects.base import PdfName, PdfReference
+from pdfnaut.cos.objects.base import PdfName, PdfReference, is_null_like
 from pdfnaut.cos.objects.containers import PdfArray, PdfDictionary
 from pdfnaut.cos.reader import PdfReader
 from pdfnaut.exceptions import PdfParseError, PdfWriteError
@@ -281,8 +281,8 @@ def annotation_into(
 
 
 class AnnotationList(MutableSequence[Annotation]):
-    """A mutable sequence representing the list of annotations (the ``Annots`` key)
-    in a page object."""
+    """A mutable sequence representing the list of annotations (the ``Annots``
+    key) in a page object."""
 
     def __init__(
         self, array: PdfArray, pdf: PdfReader | None = None, page: Page | None = None
@@ -372,12 +372,18 @@ class AnnotationList(MutableSequence[Annotation]):
         return self
 
     def __repr__(self) -> str:
+        if self.page is not None and is_null_like(self.page._raw.get("Annots")):
+            return f"<{self.__class__.__name__} [] (unattached)>"
+
         return f"<{self.__class__.__name__} {self.array.data}>"
 
     def __len__(self) -> int:
         return len(self.array)
 
     def _ensure_annots_in_pdf(self, *annots: Annotation) -> list[PdfReference]:
+        if annots and self.page is not None and is_null_like(self.page._raw.get("Annots")):
+            self.page._raw["Annots"] = self.array
+
         references: list[PdfReference] = []
 
         for annot in annots:

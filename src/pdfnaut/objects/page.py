@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from enum import Enum
 from typing import cast
 
@@ -11,7 +11,7 @@ from ..cos.objects.base import PdfName, PdfObject, PdfReference, is_null_like
 from ..cos.objects.containers import PdfArray, PdfDictionary
 from ..cos.objects.stream import PdfStream
 from ..cos.reader import PdfReader
-from .annotations import AnnotationList
+from .annotations import Annotation, AnnotationList
 
 
 class _PageBoxName:
@@ -319,17 +319,17 @@ class Page(IndirectModel):
         return ContentStreamParser(contents.decode())
 
     @property
-    def annotations(self) -> AnnotationList | None:
-        """All annotations associated with this page.
-
-        This field is ``None`` if the page does not use annotations.
-        """
+    def annotations(self) -> AnnotationList:
+        """All annotations associated with this page."""
         annots = self._raw.get("Annots")
         if is_null_like(annots):
-            return
+            return AnnotationList(PdfArray(), pdf=self.pdf, page=self)
 
         return AnnotationList(cast(PdfArray, annots), pdf=self.pdf, page=self)
 
-    def new_annotations(self) -> None:
-        """Creates a new annotation list."""
-        self._raw["Annots"] = PdfArray()
+    @annotations.setter
+    def annotations(self, value: Iterable[Annotation]) -> None:
+        array = PdfArray()
+        annot_list = AnnotationList(array, pdf=self.pdf, page=self)
+        annot_list.extend(value)
+        self._raw["Annots"] = array

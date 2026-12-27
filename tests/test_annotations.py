@@ -10,12 +10,10 @@ def test_annotation_rect_is_normalized_when_added_to_page() -> None:
     with PdfDocument.new() as pdf:
         page = Page(size=(100, 200), coord_system=CoordSystem.IMAGE)
         pdf.pages.append(page)
-        page.new_annotations()
+        page.annotations = []
 
         annot = Annotation("Text", [10, 20, 30, 40], coord_system=CoordSystem.IMAGE)
-        annotations = page.annotations
-        assert annotations is not None
-        annotations.append(annot)
+        page.annotations.append(annot)
 
         assert annot._raw["Rect"] == [10, 160, 30, 180]
         assert annot.rect == [10, 20, 30, 40]
@@ -32,15 +30,13 @@ def test_link_quad_points_are_transformed_through_page() -> None:
     with PdfDocument.new() as pdf:
         page = Page(size=(100, 200), coord_system=CoordSystem.IMAGE)
         pdf.pages.append(page)
-        page.new_annotations()
+        page.annotations = []
 
         annot = LinkAnnotation(
             [0, 0, 100, 200], URIAction("https://example.com"), coord_system=CoordSystem.IMAGE
         )
         annot.quad_points = [10, 20, 30, 40, 50, 60, 70, 80]
-        annotations = page.annotations
-        assert annotations is not None
-        annotations.append(annot)
+        page.annotations.append(annot)
 
         assert annot._raw["QuadPoints"] == [10, 180, 30, 160, 50, 140, 70, 120]
         assert annot.quad_points == [10, 20, 30, 40, 50, 60, 70, 80]
@@ -57,12 +53,10 @@ def test_line_path_is_normalized_when_added_to_page() -> None:
     with PdfDocument.new() as pdf:
         page = Page(size=(100, 200), coord_system=CoordSystem.IMAGE)
         pdf.pages.append(page)
-        page.new_annotations()
+        page.annotations = []
 
         annot = LineAnnotation([10, 20, 30, 40], (10, 20), (30, 40), coord_system=CoordSystem.IMAGE)
-        annotations = page.annotations
-        assert annotations is not None
-        annotations.append(annot)
+        page.annotations.append(annot)
 
         assert annot._raw["L"] == [10, 180, 30, 160]
         assert annot._raw["Rect"] == [10, 160, 30, 180]  # normalized rectangle
