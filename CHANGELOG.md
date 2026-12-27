@@ -32,6 +32,9 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 - Remove `pdf` and `indirect_ref` from `Page.__init__`.
 - Require keyword arguments for optional `Page.from_dict` parameters.
 - Ignore null-like entries in `Contents` arrays.
+- Enforce keyword-only arguments for optional parameters in annotation constructors.
+- Replace `action` and `destination` in `LinkAnnotation` with `action_or_dest`.
+- Expand init parameters in annotation subclasses with annotation-specific attributes.
 
 ### Fixes
 

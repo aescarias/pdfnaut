@@ -6,7 +6,12 @@ from typing import cast
 from pdfnaut.common.coords import CoordMode, CoordSystem
 from pdfnaut.common.dictmodels import dictmodel, field
 from pdfnaut.cos.objects.base import PdfName, PdfReference, is_null_like
-from pdfnaut.objects.annotations.base import Annotation, AnnotationKind, annotation_into
+from pdfnaut.objects.annotations.base import (
+    Annotation,
+    AnnotationFlags,
+    AnnotationKind,
+    annotation_into,
+)
 from pdfnaut.objects.page import Page
 
 
@@ -47,9 +52,18 @@ class MarkupAnnotation(Annotation):
         self,
         kind: AnnotationKind,
         rect: Iterable[float],
+        *,
+        # markup specific
+        title: str | None = None,
+        creation_date: datetime | None = None,
+        subject: str | None = None,
+        # rest
         contents: str | None = None,
         name: str | None = None,
-        *,
+        last_modified: str | None = None,
+        flags: AnnotationFlags = AnnotationFlags.NULL,
+        color: list[float] | None = None,
+        language: str | None = None,
         indirect_ref: PdfReference | None = None,
         bound_page: Page | None = None,
         coord_system: CoordMode = CoordSystem.PDF,
@@ -57,12 +71,20 @@ class MarkupAnnotation(Annotation):
         super().__init__(
             kind,
             rect,
-            contents,
-            name,
+            contents=contents,
+            name=name,
+            last_modified=last_modified,
+            flags=flags,
+            color=color,
+            language=language,
             indirect_ref=indirect_ref,
             bound_page=bound_page,
             coord_system=coord_system,
         )
+
+        self.title = title
+        self.creation_date = creation_date
+        self.subject = subject
 
     @property
     def in_reply_to(self) -> Annotation | None:

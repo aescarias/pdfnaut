@@ -10,6 +10,7 @@ from pdfnaut.cos.objects.base import PdfName, PdfReference, is_null_like
 from pdfnaut.cos.objects.containers import PdfArray, PdfDictionary
 from pdfnaut.objects.actions import Action, action_into
 from pdfnaut.objects.annotations import Annotation, AnnotationBorderStyle
+from pdfnaut.objects.annotations.base import AnnotationFlags
 from pdfnaut.objects.destinations import Destination, DestType, NamedDestination
 
 if TYPE_CHECKING:
@@ -67,11 +68,19 @@ class LinkAnnotation(Annotation):
     def __init__(
         self,
         rect: Iterable[float],
+        action_or_dest: Action | DestType,
+        *,
+        # link specific
+        border_style: AnnotationBorderStyle | None = None,
+        highlight_mode: LinkHighlightMode = LinkHighlightMode.INVERT_CONTENTS,
+        quad_points: list[float] | None = None,
+        # rest
         contents: str | None = None,
         name: str | None = None,
-        action: Action | None = None,
-        destination: DestType | None = None,
-        *,
+        last_modified: str | None = None,
+        flags: AnnotationFlags = AnnotationFlags.NULL,
+        color: list[float] | None = None,
+        language: str | None = None,
         indirect_ref: PdfReference | None = None,
         bound_page: Page | None = None,
         coord_system: CoordMode = CoordSystem.PDF,
@@ -79,15 +88,25 @@ class LinkAnnotation(Annotation):
         super().__init__(
             "Link",
             rect,
-            contents,
-            name,
+            contents=contents,
+            name=name,
+            last_modified=last_modified,
+            flags=flags,
+            color=color,
+            language=language,
             indirect_ref=indirect_ref,
             bound_page=bound_page,
             coord_system=coord_system,
         )
 
-        self.action = action
-        self.destination = destination
+        if isinstance(action_or_dest, Action):
+            self.action = action_or_dest
+        else:
+            self.destination = action_or_dest
+
+        self.border_style = border_style
+        self.highlight_mode = highlight_mode
+        self.quad_points = quad_points
 
     def _attach_to_page(self, page: Page) -> None:
         pending = self._pending_coord_system

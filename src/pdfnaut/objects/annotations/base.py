@@ -114,7 +114,10 @@ class Annotation(IndirectModel):
     """
 
     kind: AnnotationKind = field("Subtype")
-    """The kind of annotation. See ISO 32000-2:2020 "Table 171 — Annotation types" for details."""
+    """The kind of annotation. 
+    
+    ISO 32000-2:2020 Table 171 lists the standardized annotation types.
+    """
 
     contents: str | None = None
     """The text contents displayed when the annotation is open or, if this annotation 
@@ -180,9 +183,13 @@ class Annotation(IndirectModel):
         self,
         kind: AnnotationKind,
         rect: Iterable[float],
+        *,
         contents: str | None = None,
         name: str | None = None,
-        *,
+        last_modified: str | None = None,
+        flags: AnnotationFlags = AnnotationFlags.NULL,
+        color: list[float] | None = None,
+        language: str | None = None,
         indirect_ref: PdfReference | None = None,
         bound_page: Page | None = None,
         coord_system: CoordMode = CoordSystem.PDF,
@@ -202,6 +209,10 @@ class Annotation(IndirectModel):
         self.kind = kind
         self.contents = contents
         self.name = name
+        self.last_modified = last_modified
+        self.flags = flags
+        self.color = color
+        self.language = language
 
     def _attach_to_page(self, page: Page) -> None:
         if self._pending_coord_system is not None:

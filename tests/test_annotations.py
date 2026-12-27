@@ -1,6 +1,7 @@
 from pdfnaut.common.coords import CoordSystem
 from pdfnaut.document import PdfDocument
 from pdfnaut.objects import Page
+from pdfnaut.objects.actions import URIAction
 from pdfnaut.objects.annotations import Annotation, LinkAnnotation
 from pdfnaut.objects.annotations.markup import LineAnnotation
 
@@ -33,7 +34,9 @@ def test_link_quad_points_are_transformed_through_page() -> None:
         pdf.pages.append(page)
         page.new_annotations()
 
-        annot = LinkAnnotation([0, 0, 100, 200], coord_system=CoordSystem.IMAGE)
+        annot = LinkAnnotation(
+            [0, 0, 100, 200], URIAction("https://example.com"), coord_system=CoordSystem.IMAGE
+        )
         annot.quad_points = [10, 20, 30, 40, 50, 60, 70, 80]
         annotations = page.annotations
         assert annotations is not None

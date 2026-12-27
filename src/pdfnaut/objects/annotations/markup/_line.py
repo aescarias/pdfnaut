@@ -1,4 +1,5 @@
 from collections.abc import Iterable
+from datetime import datetime
 from enum import Enum
 from functools import partial
 from typing import cast
@@ -7,6 +8,7 @@ from pdfnaut.common.coords import CoordMode, CoordSystem
 from pdfnaut.common.dictmodels import dictmodel, field
 from pdfnaut.cos.objects.base import PdfName, PdfReference, is_null_like
 from pdfnaut.cos.objects.containers import PdfArray
+from pdfnaut.objects.annotations.base import AnnotationFlags
 from pdfnaut.objects.annotations.border_style import AnnotationBorderStyle
 from pdfnaut.objects.annotations.markup import MarkupAnnotation
 from pdfnaut.objects.page import Page
@@ -58,10 +60,22 @@ class LineAnnotation(MarkupAnnotation):
         rect: Iterable[float],
         p1: tuple[float, float],
         p2: tuple[float, float],
+        *,
+        # line specific
+        border_style: AnnotationBorderStyle | None = None,
         line_endings: tuple[LineEndingStyle, LineEndingStyle] | None = None,
+        line_ending_color: list[float] | None = None,
+        # markup specific
+        title: str | None = None,
+        creation_date: datetime | None = None,
+        subject: str | None = None,
+        # rest
         contents: str | None = None,
         name: str | None = None,
-        *,
+        last_modified: str | None = None,
+        flags: AnnotationFlags = AnnotationFlags.NULL,
+        color: list[float] | None = None,
+        language: str | None = None,
         indirect_ref: PdfReference | None = None,
         bound_page: Page | None = None,
         coord_system: CoordMode = CoordSystem.PDF,
@@ -69,14 +83,23 @@ class LineAnnotation(MarkupAnnotation):
         super().__init__(
             "Line",
             rect,
-            contents,
-            name,
+            title=title,
+            creation_date=creation_date,
+            subject=subject,
+            contents=contents,
+            name=name,
+            last_modified=last_modified,
+            flags=flags,
+            color=color,
+            language=language,
             indirect_ref=indirect_ref,
             bound_page=bound_page,
             coord_system=coord_system,
         )
 
+        self.border_style = border_style
         self.line_endings = line_endings
+        self.line_ending_color = line_ending_color
         self.path = [*p1, *p2]
 
     def _attach_to_page(self, page: Page) -> None:

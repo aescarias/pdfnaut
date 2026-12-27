@@ -1,9 +1,11 @@
 from collections.abc import Iterable
+from datetime import datetime
 
 from pdfnaut.common.coords import CoordMode, CoordSystem
 from pdfnaut.common.dictmodels import dictmodel, field
 from pdfnaut.cos.objects.base import PdfName, PdfReference
 from pdfnaut.cos.objects.containers import PdfArray
+from pdfnaut.objects.annotations.base import AnnotationFlags
 from pdfnaut.objects.annotations.border_style import AnnotationBorderEffect, AnnotationBorderStyle
 from pdfnaut.objects.annotations.markup import MarkupAnnotation
 from pdfnaut.objects.page import Page
@@ -43,21 +45,39 @@ class _SquareCircleAnnotation(MarkupAnnotation):
     def __init__(
         self,
         rect: Iterable[float],
-        interior_color: list[float] | None = None,
+        *,
+        # square/circle specific
         border_style: AnnotationBorderStyle | None = None,
+        border_effect: AnnotationBorderEffect | None = None,
+        interior_color: list[float] | None = None,
+        rect_difference: list[float] | None = None,
+        # markup specific
+        title: str | None = None,
+        creation_date: datetime | None = None,
+        subject: str | None = None,
+        # rest
         contents: str | None = None,
         name: str | None = None,
-        *,
+        last_modified: str | None = None,
+        flags: AnnotationFlags = AnnotationFlags.NULL,
+        color: list[float] | None = None,
+        language: str | None = None,
         indirect_ref: PdfReference | None = None,
         bound_page: Page | None = None,
         coord_system: CoordMode = CoordSystem.PDF,
     ) -> None:
-        # the "Square" type here is a placeholder
         super().__init__(
-            "Square",
+            "Square",  # placeholder
             rect,
-            contents,
-            name,
+            title=title,
+            creation_date=creation_date,
+            subject=subject,
+            contents=contents,
+            name=name,
+            last_modified=last_modified,
+            flags=flags,
+            color=color,
+            language=language,
             indirect_ref=indirect_ref,
             bound_page=bound_page,
             coord_system=coord_system,
@@ -65,6 +85,8 @@ class _SquareCircleAnnotation(MarkupAnnotation):
 
         self.interior_color = interior_color
         self.border_style = border_style
+        self.border_effect = border_effect
+        self.rect_difference = rect_difference
 
         # honor the post init used by the two classes to replace the subtype
         if (post_init := getattr(self, "__post_init__", None)) is not None:
