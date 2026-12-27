@@ -31,20 +31,20 @@ def is_outline_tree(item: PdfDictionary) -> bool:
     return True
 
 
-def get_count(item: _Outline) -> int:
-    """Calculates the count of visible items within an outline ``item`` or tree."""
+def get_visible_items_in_outline(item: _Outline) -> int:
+    """Returns the number of visible items within an outline ``item`` or tree."""
     count = len(item.children)
     for child in item.children:
         if child.visible_items >= 0:
-            count += get_count(child)
+            count += get_visible_items_in_outline(child)
 
     return count
 
 
-def update_ancestor_count(item: _Outline) -> None:
+def update_ancestor_count_in_outline(item: _Outline) -> None:
     """Recalculates the visible item count for the outline ``item``, reflecting
     this count in the ancestors."""
-    new_count = get_count(item)
+    new_count = get_visible_items_in_outline(item)
 
     if cast(int, item._raw.get("Count", 0)) < 0:
         item._raw["Count"] = -new_count
@@ -52,7 +52,7 @@ def update_ancestor_count(item: _Outline) -> None:
         item._raw["Count"] = new_count
 
     if isinstance(item, OutlineItem):
-        update_ancestor_count(item.parent)
+        update_ancestor_count_in_outline(item.parent)
 
 
 def flatten_outlines(item: _Outline) -> Generator[OutlineItem, None, None]:
@@ -66,7 +66,7 @@ def flatten_outlines(item: _Outline) -> Generator[OutlineItem, None, None]:
 class OutlineItemFlags(IntFlag):
     """Flags specifying style characteristics for an outline item.
 
-    See "Table 152 - Outline item flags" for details.
+    See ISO 32000-2:2020 Table 152 "Outline item flags" for details.
     """
 
     NULL = 0
@@ -114,11 +114,11 @@ class OutlineItem(IndirectModel):
     color: list[float] = field(
         "C", default_factory=lambda: [0, 0, 0], encoder=PdfArray, decoder=list
     )
-    """The color that shall be used for the outline item text, as an array of RGB
-    color components in the range 0 to 1."""
+    """The color used for the outline item, as an array of RGB color
+    components in the range 0.0 to 1.0."""
 
     flags: OutlineItemFlags = field("F", default=OutlineItemFlags.NULL)
-    """A set of bit flags describing characteristics of the outline item text."""
+    """Flags describing characteristics of the outline item text."""
 
     @classmethod
     def from_dict(
@@ -128,19 +128,23 @@ class OutlineItem(IndirectModel):
         pdf: PdfReader | None = None,
         indirect_ref: PdfReference | None = None,
     ) -> Self:
-        item = cls("", pdf=pdf, indirect_ref=indirect_ref)
+        item = cls.__new__(cls)
+        IndirectModel.__init__(item)
+
         item._raw = mapping
+        item.pdf = pdf
+        item.indirect_ref = indirect_ref
+        item._cached_items = None
 
         return item
 
     def __init__(
         self,
         text: str,
-        flags: OutlineItemFlags = OutlineItemFlags.NULL,
-        destination: DestType | None = None,
-        action: Action | None = None,
-        color: list[float] | None = None,
+        action_or_dest: DestType | Action,
         *,
+        flags: OutlineItemFlags = OutlineItemFlags.NULL,
+        color: list[float] | None = None,
         pdf: PdfReader | None = None,
         indirect_ref: PdfReference | None = None,
     ) -> None:
@@ -155,8 +159,10 @@ class OutlineItem(IndirectModel):
         if color is not None:
             self.color = color
 
-        self.destination = destination
-        self.action = action
+        if isinstance(action_or_dest, Action):
+            self.action = action_or_dest
+        else:
+            self.destination = action_or_dest
 
         self._cached_items: OutlineList | None = None
 
@@ -267,16 +273,16 @@ class OutlineItem(IndirectModel):
         if not self.visible_items:
             return
 
-        self._raw["Count"] = get_count(self)
-        update_ancestor_count(self)
+        self._raw["Count"] = get_visible_items_in_outline(self)
+        update_ancestor_count_in_outline(self)
 
     def close(self) -> None:
         """If the item has children, closes the outline item and hides the immediate children."""
         if not self.visible_items:
             return
 
-        self._raw["Count"] = -get_count(self)
-        update_ancestor_count(self)
+        self._raw["Count"] = -get_visible_items_in_outline(self)
+        update_ancestor_count_in_outline(self)
 
 
 class OutlineTree(IndirectModel):
@@ -286,15 +292,14 @@ class OutlineTree(IndirectModel):
     See ISO 32000-2:2020 § 12.3.3 "Document outline" for details.
 
     .. warning::
-        This class is not designed to be constructed by a user. To add an outline tree
-        to a document, :meth:`PdfDocument.new_outline` should be used.
+        This class is not designed to be constructed by a user.
     """
 
     def __init__(
         self,
         pdf: PdfReader,
         tree: PdfDictionary,
-        tree_ref: PdfReference,
+        tree_ref: PdfReference | None = None,
     ) -> None:
         super().__init__()
 
@@ -394,6 +399,13 @@ class OutlineList(MutableSequence[OutlineItem]):
 
         return self._cached_items
 
+    def _ensure_tree_attached(self) -> None:
+        if isinstance(self._parent, OutlineTree) and self._parent.indirect_ref is None:
+            tree_ref = self._pdf.objects.add(self._parent._raw)
+            self._parent.indirect_ref = tree_ref
+            catalog = cast(PdfDictionary, self._pdf.trailer["Root"])
+            catalog["Outlines"] = tree_ref
+
     def __repr__(self) -> str:
         return repr(self._get_cached_items())
 
@@ -461,6 +473,8 @@ class OutlineList(MutableSequence[OutlineItem]):
             value.indirect_ref = item_ref
             value._raw = it
 
+        self._ensure_tree_attached()
+
         value_ref = _require_indirect_ref(value)
         index = self._pos_idx_of(index)
         items = self._get_cached_items()
@@ -488,7 +502,7 @@ class OutlineList(MutableSequence[OutlineItem]):
 
         self._watch_item(value)
         self._cached_items.insert(index, value)
-        update_ancestor_count(self._parent)
+        update_ancestor_count_in_outline(self._parent)
 
     def index(self, value: Any, start: int = 0, stop: int = sys.maxsize) -> int:
         """Returns the index at which outline item ``value`` was first found in the
@@ -513,6 +527,8 @@ class OutlineList(MutableSequence[OutlineItem]):
             value.indirect_ref = item_ref
             value._raw = it
 
+        self._ensure_tree_attached()
+
         value_ref = _require_indirect_ref(value)
         if self._parent.first is None and self._parent.last is None:
             # no top-level items
@@ -534,7 +550,7 @@ class OutlineList(MutableSequence[OutlineItem]):
 
         self._watch_item(value)
         self._cached_items.append(value)
-        update_ancestor_count(self._parent)
+        update_ancestor_count_in_outline(self._parent)
 
     def clear(self) -> None:
         """Removes all children in the outline item."""
@@ -587,7 +603,7 @@ class OutlineList(MutableSequence[OutlineItem]):
             parent.pop("First", None)
             parent.pop("Last", None)
 
-        update_ancestor_count(self._parent)
+        update_ancestor_count_in_outline(self._parent)
 
         if item.indirect_ref is not None:
             self._pdf.objects.delete(item.indirect_ref.object_number)

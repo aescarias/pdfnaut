@@ -17,6 +17,7 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 ### Changes
 
 - `Page.annotations` no longer returns `None` for pages without annotations, but rather an empty sequence.
+- `PdfDocument.outline` no longer returns `None` for documents without an outline tree, but rather an empty outline list.
 - Mutable COS containers (`PdfDictionary`, `PdfArray`, and `PdfStream`) are no longer hashable.
 - PDF objects no longer inherit from `PdfDictionary`. Accessing the underlying dictionary can be done via the `_raw` attribute.
 - Make `PdfReference` and `PdfOperator` immutable objects. `PdfReference.with_resolver` returns a new object rather than mutating in-place.
@@ -35,7 +36,8 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 - Require keyword arguments for optional `Page.from_dict` parameters.
 - Ignore null-like entries in `Contents` arrays.
 - Enforce keyword-only arguments for optional parameters in annotation constructors.
-- Replace `action` and `destination` in `LinkAnnotation` with `action_or_dest`.
+- Make `flags` and `color` arguments in `OutlineItem` keyword-only.
+- Replace `action` and `destination` in `LinkAnnotation` and `OutlineItem` with `action_or_dest`.
 - Expand init parameters in annotation subclasses with annotation-specific attributes.
 
 ### Fixes
@@ -52,6 +54,7 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 ### Removals
 
 - `Page.new_annotations()`. Use `page.annotations = []` instead.
+- `PdfDocument.new_outline()`. Use `pdf.outline.children` directly instead.
 
 ## [0.14.1] (2026-12-12)
 

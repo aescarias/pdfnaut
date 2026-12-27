@@ -286,12 +286,12 @@ class PdfDocument:
         return cast("PdfDictionary | None", outlines)
 
     @property
-    def outline(self) -> OutlineTree | None:
+    def outline(self) -> OutlineTree:
         """The outline tree including a hierarchy of outline items or bookmarks used
         for document-level navigation."""
         outlines = self.catalog.get("Outlines")
         if is_null_like(outlines):
-            return
+            return OutlineTree(self._reader, PdfDictionary(Type=PdfName(b"Outlines")))
 
         outline = cast(PdfDictionary, self.catalog["Outlines"])
         outline_ref = cast(PdfReference, self.catalog.data["Outlines"])
@@ -299,17 +299,11 @@ class PdfDocument:
 
     @outline.deleter
     def outline(self) -> None:
-        if self.outline is None:
+        if is_null_like(self.catalog.get("Outlines")):
             return
 
         self.outline.children.clear()
         del self.catalog["Outlines"]
-
-    def new_outline(self) -> None:
-        """Creates an empty outline tree."""
-        outline = PdfDictionary[str, PdfObject]({"Type": PdfName(b"Outlines")})
-        outline_ref = self.objects.add(outline)
-        self.catalog["Outlines"] = outline_ref
 
     @property
     def flattened_pages(self) -> Generator[Page, None, None]:

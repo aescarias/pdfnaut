@@ -24,19 +24,15 @@ To get the outline's text, you can use :attr:`.OutlineItem.text`:
 
 Similarly, the :attr:`.OutlineItem.color` and :attr:`.OutlineItem.flags` attributes can be used to retrieve the color of the outline text and the style flags applied to the outline text, respectively. 
 
-When triggered, an outline item will usually jump to a part of the current document, of an external document, or to a completely different resource, such as multimedia or URIs. This can be achieved using two methods:
+When triggered, outline items may perform actions such as jumping to a section of the current document or linking to external media. PDF has two features that allow such behavior: actions and destinations. An outline item supports both types:
 
-- specifying the :attr:`.OutlineItem.destination` property which takes a :class:`.Destination` object or a string pointing to a named destination.
-- specifying the :attr:`.OutlineItem.action` property which takes an :class:`.Action` object.
+- the :attr:`.OutlineItem.destination` property contains a :class:`.Destination` object or a string pointing to a named destination.
+- the :attr:`.OutlineItem.action` property contains an :class:`.Action` object.
 
-An outline item may have a destination or an action, but not both.
+An outline item should have either an action or a destination, but not both.
 
 Adding outlines
 ---------------
-
-.. note::
-    
-    If a document does not already have an outline, you will need to call the :meth:`.PdfDocument.new_outline` method to initialize the outline tree before inserting items to it.
 
 To append or insert outlines to an outline tree or item, you can use the :meth:`.OutlineList.append` and :meth:`.OutlineList.insert` methods in the ``children`` property of the :class:`.OutlineTree` and :class:`.OutlineItem` classes.
 
@@ -44,12 +40,14 @@ To append or insert outlines to an outline tree or item, you can use the :meth:`
 
     item = OutlineItem(
         text="Hello, world!", 
-        destination=Destination.fit(pdf.pages[0])
+        action_or_dest=Destination.fit(pdf.pages[0])
     )
 
     pdf.outline.children[0].append(item)
 
-Outline items are represented using the :class:`.OutlineItem` class which takes multiple arguments, including the outline text and the destination. The destination is specified here as a :class:`.Destination` object. Destinations have 3 properties: the page to display, the location to jump to, and a zoom factor. These properties can be modified using the constructors provided in the :class:`.Destination` object (such as :meth:`.Destination.fit`).
+Outline items are represented using the :class:`.OutlineItem` class which takes multiple arguments, including the outline text and the action or destination. 
+
+The destination is specified here as a :class:`.Destination` object. Destinations have 3 properties: the page to display, the location to jump to, and a zoom factor. These properties can be modified using the constructors provided in the :class:`.Destination` object (such as :meth:`.Destination.fit`).
 
 .. important::
     Because each outline item tracks the document it is part of, to add an outline item as a child of another, the parent outline item must already be part of the outline tree. You may also explicitly set the PDF an outline item belongs to by providing the ``pdf`` parameter.
@@ -60,15 +58,15 @@ Once the outline item has a PDF attached to it, you can add outline items to it.
 
     item = OutlineItem(
         text="Hello, world!", 
-        destination=Destination.fit(pdf.pages[0])
+        action_or_dest=Destination.fit(pdf.pages[0])
     )
     pdf.outline.children[0].append(item)
 
     item.children.append(
-        OutlineItem("Foo", destination=Destination.fit(pdf.pages[1]))
+        OutlineItem("Foo", Destination.fit(pdf.pages[1]))
     )
     item.children.append(
-        OutlineItem("Bar", destination=Destination.fit(pdf.pages[2]))
+        OutlineItem("Bar", Destination.fit(pdf.pages[2]))
     )
 
 

@@ -24,9 +24,6 @@ def test_get_object() -> None:
 
 def test_read_outlines() -> None:
     with PdfDocument(r"tests\docs\usenix-example-paper.pdf") as pdf:
-        assert pdf.outline is not None
-
-        assert len(pdf.outline.children)
         assert pdf.outline.children[0].text == "USENIX Example Paper"
 
 
@@ -138,14 +135,11 @@ def test_index_page() -> None:
 
 def test_simple_outline() -> None:
     with PdfDocument(r"tests\docs\wikipedia-xmp.pdf") as pdf:
-        pdf.new_outline()
-        assert pdf.outline is not None
-
         pdf.outline.children.append(
-            first := OutlineItem(text="Data model", destination=Destination.fit(pdf.pages[0]))
+            first := OutlineItem("Data model", Destination.fit(pdf.pages[0]))
         )
         pdf.outline.children.append(
-            last := OutlineItem(text="Serialization", destination=Destination.fit(pdf.pages[1]))
+            last := OutlineItem("Serialization", Destination.fit(pdf.pages[1]))
         )
 
         assert len(pdf.outline.children) == 2
@@ -153,9 +147,7 @@ def test_simple_outline() -> None:
 
         pdf.outline.children.insert(
             0,
-            new_first := OutlineItem(
-                text="Extensible Metadata Platform", destination=Destination.fit(pdf.pages[0])
-            ),
+            new_first := OutlineItem("Extensible Metadata Platform", Destination.fit(pdf.pages[0])),
         )
         assert pdf.outline.first == new_first
 
@@ -168,19 +160,12 @@ def test_simple_outline() -> None:
 
 def test_nested_outline() -> None:
     with PdfDocument(r"tests\docs\wikipedia-xmp.pdf") as pdf:
-        pdf.new_outline()
-        assert pdf.outline is not None
-
         pdf.outline.children.append(
-            first := OutlineItem(
-                "Extensible Metadata Platform", destination=Destination.fit(pdf.pages[0])
-            )
+            first := OutlineItem("Extensible Metadata Platform", Destination.fit(pdf.pages[0]))
         )
 
-        first.children.append(OutlineItem("Data model", destination=Destination.fit(pdf.pages[0])))
-        first.children.append(
-            OutlineItem("Serialization", destination=Destination.fit(pdf.pages[1]))
-        )
+        first.children.append(OutlineItem("Data model", Destination.fit(pdf.pages[0])))
+        first.children.append(OutlineItem("Serialization", Destination.fit(pdf.pages[1])))
 
         assert len(pdf.outline.children) == 1
         assert pdf.outline.visible_items == 3
@@ -192,73 +177,59 @@ def test_nested_outline() -> None:
 
 def test_outline_item() -> None:
     with PdfDocument(r"tests\docs\wikipedia-xmp.pdf") as pdf:
-        pdf.new_outline()
-        assert pdf.outline is not None
-
         pdf.outline.children.append(
             metadata := OutlineItem(
-                "Extensible Metadata Platform",
-                destination=Destination.fit_horizontal(pdf.pages[0], -1),
+                "Extensible Metadata Platform", Destination.fit_horizontal(pdf.pages[0], -1)
             )
         )
 
         metadata.children.append(
-            OutlineItem("Data model", destination=Destination.fit_horizontal(pdf.pages[0], 400))
+            OutlineItem("Data model", Destination.fit_horizontal(pdf.pages[0], 400))
         )
 
         metadata.children.append(
             serialization := OutlineItem(
-                "Serialization", destination=Destination.fit_horizontal(pdf.pages[0], 100)
+                "Serialization", Destination.fit_horizontal(pdf.pages[0], 100)
             )
         )
         serialization.children.append(
-            OutlineItem("Example", destination=Destination.fit_horizontal(pdf.pages[1], 550))
+            OutlineItem("Example", Destination.fit_horizontal(pdf.pages[1], 550))
         )
 
         metadata.children.append(
-            embedding := OutlineItem(
-                "Embedding", destination=Destination.fit_horizontal(pdf.pages[2], 700)
-            )
+            embedding := OutlineItem("Embedding", Destination.fit_horizontal(pdf.pages[2], 700))
         )
         embedding.children.append(
-            OutlineItem(
-                "Location in file types", destination=Destination.fit_horizontal(pdf.pages[2], 520)
-            )
+            OutlineItem("Location in file types", Destination.fit_horizontal(pdf.pages[2], 520))
         )
 
         metadata.children.append(
             support := OutlineItem(
-                "Support and acceptance", destination=Destination.fit_horizontal(pdf.pages[2], 180)
+                "Support and acceptance", Destination.fit_horizontal(pdf.pages[2], 180)
             )
         )
 
         support.children.extend(
             [
-                OutlineItem(
-                    "XMP Toolkit", destination=Destination.fit_horizontal(pdf.pages[2], 120)
-                ),
+                OutlineItem("XMP Toolkit", Destination.fit_horizontal(pdf.pages[2], 120)),
                 OutlineItem(
                     "Free software and open-source tools (read/write support)",
-                    destination=Destination.fit_horizontal(pdf.pages[3], 700),
+                    Destination.fit_horizontal(pdf.pages[3], 700),
                 ),
                 OutlineItem(
                     "Proprietary tools (read/write support)",
-                    destination=Destination.fit_horizontal(pdf.pages[3], 280),
+                    Destination.fit_horizontal(pdf.pages[3], 280),
                 ),
-                OutlineItem("Licensing", destination=Destination.fit_horizontal(pdf.pages[4], 180)),
+                OutlineItem("Licensing", Destination.fit_horizontal(pdf.pages[4], 180)),
             ]
         )
 
         metadata.children.extend(
             [
-                OutlineItem("History", destination=Destination.fit_horizontal(pdf.pages[5], 650)),
-                OutlineItem("See also", destination=Destination.fit_horizontal(pdf.pages[5], 320)),
-                OutlineItem(
-                    "References", destination=Destination.fit_horizontal(pdf.pages[5], 200)
-                ),
-                OutlineItem(
-                    "External links", destination=Destination.fit_horizontal(pdf.pages[6], 380)
-                ),
+                OutlineItem("History", Destination.fit_horizontal(pdf.pages[5], 650)),
+                OutlineItem("See also", Destination.fit_horizontal(pdf.pages[5], 320)),
+                OutlineItem("References", Destination.fit_horizontal(pdf.pages[5], 200)),
+                OutlineItem("External links", Destination.fit_horizontal(pdf.pages[6], 380)),
             ]
         )
 
