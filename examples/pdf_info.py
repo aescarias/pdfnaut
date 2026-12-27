@@ -1,4 +1,4 @@
-"""This script prints information relating to the document."""
+"""This script prints basic document information."""
 
 from __future__ import annotations
 
@@ -8,11 +8,8 @@ from typing import cast
 
 from pdfnaut import PdfDocument
 from pdfnaut.cos.objects.containers import PdfDictionary
-from pdfnaut.cos.parser import PermsAcquired
+from pdfnaut.cos.reader import PermsAcquired
 from pdfnaut.objects.catalog import PageLayout, PageMode, UserAccessPermissions
-
-if len(sys.argv) < 2:
-    sys.exit(f"usage: {sys.argv[0]} [filename]")
 
 
 def humanize_page_layout(page_layout: PageLayout) -> str:
@@ -64,7 +61,7 @@ def print_permissions(flags: UserAccessPermissions) -> None:
     maxlen = len(max(perm_titles.values(), key=len))
 
     for flag in UserAccessPermissions:
-        status = "Allowed" if (flags & flag) == flag else "Not allowed"
+        status = "Allowed" if flags & flag == flag else "Not allowed"
 
         print(f"{perm_titles[flag]:>{maxlen}}: {status}")
 
@@ -79,36 +76,35 @@ def humanize_access_level(level: PermsAcquired) -> str:
 
 
 def get_metadata_status(pdf: PdfDocument) -> str:
-    return "Yes" if "Metadata" in pdf.catalog else "No"
+    return "Yes" if pdf.xmp_info is not None else "No"
 
 
 def get_acroform_status(pdf: PdfDocument) -> str:
-    acroform = cast("PdfDictionary | None", pdf.catalog.get("AcroForm"))
-
-    if acroform is None:
+    acroform = cast(PdfDictionary | None, pdf.catalog.get("AcroForm"))
+    if not acroform:
         return "No"
 
-    if "XFA" in acroform:
+    if acroform.get("XFA"):
         return "Yes (XFA)"
 
     return "Yes (AcroForm)"
 
 
 def get_javascript_status(pdf: PdfDocument) -> str:
-    names = cast("PdfDictionary | None", pdf.catalog.get("Names"))
+    names = cast(PdfDictionary | None, pdf.catalog.get("Names"))
 
-    if names is None:
+    if not names:
         return "No"
 
-    return "Yes" if "JavaScript" in names else "No"
+    return "Yes" if names.get("JavaScript") else "No"
 
 
 def get_embfile_status(pdf: PdfDocument) -> str:
-    names = cast("PdfDictionary | None", pdf.catalog.get("Names"))
-    if names is None:
+    names = cast(PdfDictionary | None, pdf.catalog.get("Names"))
+    if not names:
         return "No"
 
-    return "Yes" if "EmbeddedFiles" in names else "No"
+    return "Yes" if names.get("EmbeddedFiles") else "No"
 
 
 def get_tagged_status(pdf: PdfDocument) -> str:
@@ -121,18 +117,10 @@ def get_tagged_status(pdf: PdfDocument) -> str:
             return "Yes (partial)"
 
         return "Yes"
-    elif "StructTreeRoot" in pdf.catalog:
+    elif pdf.catalog.get("StructTreeRoot"):
         return "Yes"
 
     return "No"
-
-
-document = PdfDocument.from_filename(sys.argv[1])
-
-if not document.access_level:
-    password = getpass()
-    if not document.decrypt(password):
-        sys.exit("Authentication failed. Try again!")
 
 
 def print_doc_info(pdf: PdfDocument) -> None:
@@ -167,24 +155,34 @@ def print_doc_info(pdf: PdfDocument) -> None:
     print(f"Trapping:         {pdf.doc_info.trapped}")
 
 
-print_doc_info(document)
+if len(sys.argv) < 2:
+    print(f"usage: {sys.argv[0]} [filename]")
+    sys.exit(1)
 
-if document.language is not None:
-    print(f"Language:         {document.language}")
+with PdfDocument(sys.argv[1]) as doc:
+    if not doc.access_level:
+        password = getpass("Document password: ")
+        if not doc.decrypt(password):
+            print("Authentication failed. Try again!")
+            sys.exit(1)
 
-print(f"Page Layout:      {humanize_page_layout(document.page_layout)}")
-print(f"Page Mode:        {humanize_page_mode(document.page_mode)}")
-print(f"Page Count:       {len(document.pages)}")
+    print_doc_info(doc)
 
-print(f"PDF Version:      {document.pdf_version}")
-print(f"Tagged:           {get_tagged_status(document)}")
-print(f"Access Level:     {humanize_access_level(document.access_level)}")
-print(f"Has Forms:        {get_acroform_status(document)}")
-print(f"Has Javascript:   {get_javascript_status(document)}")
-print(f"Has Attachments:  {get_embfile_status(document)}")
-print(f"Has XMP Metadata: {get_metadata_status(document)}")
+    if doc.language is not None:
+        print(f"Language:         {doc.language}")
 
+    print(f"Page Layout:      {humanize_page_layout(doc.page_layout)}")
+    print(f"Page Mode:        {humanize_page_mode(doc.page_mode)}")
+    print(f"Page Count:       {len(doc.pages)}")
 
-if (perms := document.access_permissions) is not None:
-    print("Permissions:")
-    print_permissions(UserAccessPermissions(perms))
+    print(f"PDF Version:      {doc.pdf_version}")
+    print(f"Tagged:           {get_tagged_status(doc)}")
+    print(f"Access Level:     {humanize_access_level(doc.access_level)}")
+    print(f"Has Forms:        {get_acroform_status(doc)}")
+    print(f"Has Javascript:   {get_javascript_status(doc)}")
+    print(f"Has Attachments:  {get_embfile_status(doc)}")
+    print(f"Has XMP Metadata: {get_metadata_status(doc)}")
+
+    if (perms := doc.access_permissions) is not None:
+        print("Permissions:")
+        print_permissions(perms)

@@ -6,18 +6,6 @@ from getpass import getpass
 from pdfnaut import PdfDocument
 from pdfnaut.objects.outlines import OutlineItem, OutlineTree
 
-if len(sys.argv) < 2:
-    sys.exit(f"usage: {sys.argv[0]} [filename]")
-
-filename = sys.argv[1]
-
-pdf = PdfDocument.from_filename(filename)
-
-if not pdf.access_level:
-    password = getpass()
-    if not pdf.decrypt(password):
-        sys.exit("Authentication failed. Try again!")
-
 
 def print_outline_tree(
     tree: OutlineItem | OutlineTree, *, level: int = 0, indent: str = "  ", indicator: str = ""
@@ -34,7 +22,18 @@ def print_outline_tree(
         outline = outline.next
 
 
-if pdf.outline is not None and pdf.outline.first:
-    print_outline_tree(pdf.outline, indicator="- ")
-else:
-    print("This document has no outlines.")
+if len(sys.argv) < 2:
+    print(f"usage: {sys.argv[0]} [filename]")
+    sys.exit(1)
+
+with PdfDocument(sys.argv[1]) as pdf:
+    if not pdf.access_level:
+        password = getpass("Document password: ")
+        if not pdf.decrypt(password):
+            print("Authentication failed. Try again!")
+            sys.exit(1)
+
+    if pdf.outline.children:
+        print_outline_tree(pdf.outline, indicator="- ")
+    else:
+        print("This document has no outlines.")
