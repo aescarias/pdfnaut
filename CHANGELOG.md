@@ -19,6 +19,7 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 - `Page.annotations` no longer returns `None` for pages without annotations, but rather an empty sequence.
 - `PdfDocument.outline` no longer returns `None` for documents without an outline tree, but rather an empty outline list.
 - Mutable COS containers (`PdfDictionary`, `PdfArray`, and `PdfStream`) are no longer hashable.
+- Treat null entries as missing in `PdfDictionary`.
 - PDF objects no longer inherit from `PdfDictionary`. Accessing the underlying dictionary can be done via the `_raw` attribute.
 - Make `PdfReference` and `PdfOperator` immutable objects. `PdfReference.with_resolver` returns a new object rather than mutating in-place.
 - Make `PdfReference` iterable, allowing `tuple(ref)` and `obj_num, gen_num = ref`.
