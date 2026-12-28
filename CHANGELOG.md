@@ -18,12 +18,14 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 
 - `Page.annotations` no longer returns `None` for pages without annotations, but rather an empty sequence.
 - `PdfDocument.outline` no longer returns `None` for documents without an outline tree, but rather an empty outline list.
+- Keep `OutlineTree` catalog attachment lazy until outline items are mutated, guarding absent or null `/Count` and `/Outlines` entries without mutating read-only or unmodified documents.
 - Mutable COS containers (`PdfDictionary`, `PdfArray`, and `PdfStream`) are no longer hashable.
 - Treat null entries as missing in `PdfDictionary`.
 - PDF objects no longer inherit from `PdfDictionary`. Accessing the underlying dictionary can be done via the `_raw` attribute.
 - Make `PdfReference` and `PdfOperator` immutable objects. `PdfReference.with_resolver` returns a new object rather than mutating in-place.
 - Make `PdfReference` iterable, allowing `tuple(ref)` and `obj_num, gen_num = ref`.
 - `PageList` and `OutlineList` now use a version counter for cache invalidation rather than hashing.
+- Cache `OutlineList` via an explicit `None` check on `OutlineItem.children` and `OutlineTree.children` rather than sequence truthiness.
 - Split `PdfModel` equality semantics into `ValueModel` (dictionary value equality) and `IndirectModel` (document/indirect-object identity equality).
 - Replace `params` dict in `serialize` with explicit `eol` and keyword-only `keep_ascii` arguments, requiring `eol` when serializing `PdfStream` objects.
 - Refactor `PdfSerializer.generate_xref_section` to group contiguous object numbers in a single pass and raise `PdfWriteError` on duplicate object numbers.
@@ -38,12 +40,19 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 - Ignore null-like entries in `Contents` arrays.
 - Enforce keyword-only arguments for optional parameters in annotation constructors.
 - Make `flags` and `color` arguments in `OutlineItem` keyword-only.
-- Replace `action` and `destination` in `LinkAnnotation` and `OutlineItem` with `action_or_dest`.
+- Allow `action_or_dest` to be optional (`None`) on `OutlineItem` for grouping items, alongside replacing `action` and `destination` in `LinkAnnotation` and `OutlineItem` with `action_or_dest`.
 - Expand init parameters in annotation subclasses with annotation-specific attributes.
 
 ### Fixes
 
 - Return `EllipseAnnotation` in `AnnotationList`.
+- Guard `flatten_outlines` against cycles in sibling chains, with an optional `raise_on_cycle` flag.
+- Clamp out-of-bounds negative indices to `0` in `OutlineList._norm_idx_of`.
+- Fix `OutlineList` sibling and parent pointer updates on `append`, `insert`, and `pop` across single-item, head, tail, and middle positions.
+- Clear conflicting `/Dest` or `/A` keys when assigning `destination` or `action` in `OutlineItem`.
+- Recalculate visible item counts recursively across outline subtrees and `OutlineTree.open`/`close`, and guard `OutlineItem.open`/`close` when no children exist.
+- Raise `TypeError` instead of using `assert` for non-`OutlineItem` values in `OutlineList.__setitem__`.
+- Tighten `is_outline_tree` detection using `/Type /Outlines` and item-only dictionary keys.
 - Zero-pad two-digit hex escapes and escape PDF delimiters when serializing PDF names (`PdfName`).
 - Reject non-finite numbers and booleans when serializing PDF numeric objects via `serialize_numeric`.
 - Format floats in fixed-point notation when writing PDF real numbers; previous behavior serialized `0.00001` as `1e-5` which is invalid.

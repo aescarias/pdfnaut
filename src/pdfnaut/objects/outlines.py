@@ -7,32 +7,34 @@ from typing import Any, cast, overload
 
 from typing_extensions import Self
 
-from pdfnaut.common._utils import ensure
 from pdfnaut.common.dictmodels import IndirectModel, dictmodel, field
-from pdfnaut.cos.objects.base import PdfName, PdfReference, is_null_like
+from pdfnaut.cos.objects.base import PdfName, PdfReference
 from pdfnaut.cos.objects.containers import PdfArray, PdfDictionary
 from pdfnaut.cos.reader import PdfReader
 from pdfnaut.objects.actions import Action, action_into
 from pdfnaut.objects.destinations import Destination, DestType, NamedDestination
 
+_ITEM_ONLY_KEYS = ("Title", "Parent", "Prev", "Next", "Dest", "A", "SE", "C", "F")
+
+
+def _count_or_zero(mapping: PdfDictionary) -> int:
+    return cast(int, mapping.get("Count", 0))
+
 
 def is_outline_tree(item: PdfDictionary) -> bool:
     """Reports whether a dictionary ``item`` is an outline tree."""
-    type_ = item.get("Type", PdfName(b""))
+    type_ = item.get("Type")
     if type_ == PdfName(b"Outlines"):
         return True
 
-    # these keys should only appear in an outline item
-    item_keys = ["Title", "Parent", "Prev", "Next", "Dest", "A", "SE", "C", "F"]
-    for key in item_keys:
-        if key in item:
-            return False
+    if any(key in item for key in _ITEM_ONLY_KEYS):
+        return False
 
-    return True
+    return "First" in item or "Last" in item or type_ is None
 
 
 def get_visible_items_in_outline(item: _Outline) -> int:
-    """Returns the number of visible items within an outline ``item`` or tree."""
+    """Returns the number of visible descendant outline items within ``item``."""
     count = len(item.children)
     for child in item.children:
         if child.visible_items >= 0:
@@ -41,24 +43,65 @@ def get_visible_items_in_outline(item: _Outline) -> int:
     return count
 
 
+def _recalculate_counts(outline: _Outline) -> int:
+    """Recomputes visible item counts bottom-up and returns visible count under ``outline``."""
+    visible_here = 0
+
+    for child in outline.children:
+        child_visible = _recalculate_counts(child)
+        visible_here += 1
+
+        if child.first is not None:
+            is_open = _count_or_zero(child._raw) >= 0
+            child._raw["Count"] = child_visible if is_open else -child_visible
+            if is_open:
+                visible_here += child_visible
+        else:
+            child._raw["Count"] = 0
+
+    if isinstance(outline, OutlineTree):
+        outline._raw["Count"] = visible_here
+
+    return visible_here
+
+
 def update_ancestor_count_in_outline(item: _Outline) -> None:
-    """Recalculates the visible item count for the outline ``item``, reflecting
-    this count in the ancestors."""
+    """Recalculates the visible item count for ``item`` and reflects it in ancestors."""
     new_count = get_visible_items_in_outline(item)
+    current_count = _count_or_zero(item._raw)
+    item._raw["Count"] = -new_count if current_count < 0 else new_count
 
-    if cast(int, item._raw.get("Count", 0)) < 0:
-        item._raw["Count"] = -new_count
-    else:
-        item._raw["Count"] = new_count
-
-    if isinstance(item, OutlineItem):
+    if isinstance(item, OutlineItem) and item.parent is not None:
         update_ancestor_count_in_outline(item.parent)
+    elif isinstance(item, OutlineTree):
+        _recalculate_counts(item)
 
 
-def flatten_outlines(item: _Outline) -> Generator[OutlineItem, None, None]:
-    """Yields the immediate children of the outline ``item``."""
+def _set_subtree_open(item: OutlineItem, is_open: bool) -> None:
+    for child in item.children:
+        _set_subtree_open(child, is_open)
+
+    if item.first is not None:
+        descendant_count = get_visible_items_in_outline(item)
+        item._raw["Count"] = descendant_count if is_open else -descendant_count
+
+
+def flatten_outlines(item: _Outline, *, raise_on_cycle: bool = False) -> Generator[OutlineItem]:
+    """Yields the immediate children of ``item``."""
+    if isinstance(item, OutlineTree) and item.indirect_ref is None and item.first is None:
+        return
+
+    seen: set[tuple[str, object]] = set()
     current = item.first
+
     while current is not None:
+        key = _outline_key(current)
+        if key in seen:
+            if raise_on_cycle:
+                raise ValueError(f"cycle detected in outline sibling chain at {key!r}")
+            break
+
+        seen.add(key)
         yield current
         current = current.next
 
@@ -81,32 +124,33 @@ class OutlineItemFlags(IntFlag):
 
 def _get_outline_item_from_key(outline: _Outline, key: str) -> OutlineItem | None:
     item = outline._raw.get(key)
-    if is_null_like(item):
+    if item is None:
         return
 
-    item = cast(PdfDictionary, item)
-    item_ref = cast(PdfReference, outline._raw.data[key])
-
-    return OutlineItem.from_dict(item, pdf=outline.pdf, indirect_ref=item_ref)
+    item_dict = cast(PdfDictionary, item)
+    item_ref = cast(PdfReference, outline._raw.data.get(key))
+    return OutlineItem.from_dict(item_dict, pdf=outline.pdf, indirect_ref=item_ref)
 
 
 def _require_indirect_ref(item: OutlineItem) -> PdfReference:
     if item.indirect_ref is None:
         raise ValueError("outline item has no indirect reference")
-
     return item.indirect_ref
 
 
-def _get_parent_dictionary(item: OutlineItem) -> PdfDictionary:
-    return ensure(item._raw["Parent"], PdfDictionary)
+def _outline_key(item: OutlineItem) -> tuple[str, object]:
+    if item.indirect_ref is not None:
+        return ("ref", item.indirect_ref)
+    return ("id", id(item._raw))
 
 
 @dictmodel
 class OutlineItem(IndirectModel):
     """An outline item within the outline tree.
 
-    See ISO 32000-2:2020 "Table 151 - Entries in an outline item dictionary"
-    for details."""
+    See ISO 32000-2:2020 Table 151 "Entries in an outline item dictionary"
+    for details.
+    """
 
     text: str = field("Title")
     """The display text for this outline item."""
@@ -135,13 +179,12 @@ class OutlineItem(IndirectModel):
         item.pdf = pdf
         item.indirect_ref = indirect_ref
         item._cached_items = None
-
         return item
 
     def __init__(
         self,
         text: str,
-        action_or_dest: DestType | Action,
+        action_or_dest: DestType | Action | None = None,
         *,
         flags: OutlineItemFlags = OutlineItemFlags.NULL,
         color: list[float] | None = None,
@@ -161,7 +204,7 @@ class OutlineItem(IndirectModel):
 
         if isinstance(action_or_dest, Action):
             self.action = action_or_dest
-        else:
+        elif action_or_dest is not None:
             self.destination = action_or_dest
 
         self._cached_items: OutlineList | None = None
@@ -189,29 +232,31 @@ class OutlineItem(IndirectModel):
     @property
     def visible_items(self) -> int:
         """
-        - If the outline item is open, the number of visible descendent outline items.
+        - If the outline item is open, the number of visible descendant outline items.
         - If the outline item is closed, a negative number representing the number of
           descendants that would be visible if the item were opened.
         - If the outline item has no children, zero.
         """
-        return cast(int, self._raw.get("Count", 0))
+        return _count_or_zero(self._raw)
 
     @property
-    def parent(self) -> OutlineItem | OutlineTree:
+    def parent(self) -> OutlineItem | OutlineTree | None:
         """The parent of this outline item."""
-        parent = cast(PdfDictionary, self._raw["Parent"])
+        parent_dict = cast(PdfDictionary | None, self._raw.get("Parent"))
+        if parent_dict is None:
+            return
+
         parent_ref = cast(PdfReference, self._raw.data["Parent"])
 
-        if is_outline_tree(parent):
+        if is_outline_tree(parent_dict):
             if self.pdf is None:
                 raise ValueError(
                     "outline item is part of a document outline tree "
                     "but no document is attached to this item."
                 )
+            return OutlineTree(self.pdf, parent_dict, parent_ref)
 
-            return OutlineTree(self.pdf, parent, parent_ref)
-
-        return OutlineItem.from_dict(parent, pdf=self.pdf, indirect_ref=parent_ref)
+        return OutlineItem.from_dict(parent_dict, pdf=self.pdf, indirect_ref=parent_ref)
 
     @property
     def destination(self) -> DestType | None:
@@ -220,7 +265,7 @@ class OutlineItem(IndirectModel):
         (a :class:`Destination` object)."""
 
         dest = self._raw.get("Dest")
-        if is_null_like(dest):
+        if dest is None:
             return
 
         if isinstance(dest, PdfArray):
@@ -232,32 +277,30 @@ class OutlineItem(IndirectModel):
     def destination(self, dest: DestType | None = None) -> None:
         if dest is None:
             self._raw.pop("Dest", None)
-        elif isinstance(dest, Destination):
-            self._raw["Dest"] = PdfArray(dest.data)
         else:
-            self._raw["Dest"] = dest
+            self._raw.pop("A", None)
+            self._raw["Dest"] = PdfArray(dest.data) if isinstance(dest, Destination) else dest
 
     @property
     def action(self) -> Action | None:
         """The action that shall be triggered when the item is activated."""
         act = self._raw.get("A")
-        if is_null_like(act):
+        if act is None:
             return
-
-        act = cast(PdfDictionary, act)
-        return action_into(act)
+        return action_into(cast(PdfDictionary, act))
 
     @action.setter
     def action(self, act: Action | None) -> None:
         if act is None:
             self._raw.pop("A", None)
         else:
+            self._raw.pop("Dest", None)
             self._raw["A"] = act._raw
 
     @property
     def children(self) -> OutlineList:
         """The immediate children of the outline item."""
-        if not self._cached_items:
+        if self._cached_items is None:
             if self.pdf is None:
                 raise ValueError(
                     "cannot resolve children because no document is attached to this item."
@@ -268,17 +311,17 @@ class OutlineItem(IndirectModel):
         return self._cached_items
 
     def open(self) -> None:
-        """If the item has children, opens the outline item and displays the immediate
-        children (and its descendants if they are also visible)."""
-        if not self.visible_items:
+        """If the item has children, opens the outline item and displays its
+        immediate children (and its descendants if they are also visible)."""
+        if self.first is None:
             return
 
         self._raw["Count"] = get_visible_items_in_outline(self)
         update_ancestor_count_in_outline(self)
 
     def close(self) -> None:
-        """If the item has children, closes the outline item and hides the immediate children."""
-        if not self.visible_items:
+        """If the item has children, closes the outline item and hides its immediate children."""
+        if self.first is None:
             return
 
         self._raw["Count"] = -get_visible_items_in_outline(self)
@@ -286,18 +329,14 @@ class OutlineItem(IndirectModel):
 
 
 class OutlineTree(IndirectModel):
-    """The document outline tree containing a hierarchy of outline items that allow
-    navigating throughout the document.
+    """The document outline tree containing a hierarchy of outline items.
 
     See ISO 32000-2:2020 § 12.3.3 "Document outline" for details.
-
-    .. warning::
-        This class is not designed to be constructed by a user.
     """
 
     def __init__(
         self,
-        pdf: PdfReader,
+        pdf: PdfReader | None,
         tree: PdfDictionary,
         tree_ref: PdfReference | None = None,
     ) -> None:
@@ -305,7 +344,6 @@ class OutlineTree(IndirectModel):
 
         self.pdf = pdf
         self.indirect_ref = tree_ref
-
         self._raw = tree
         self._cached_items: OutlineList | None = None
 
@@ -322,12 +360,12 @@ class OutlineTree(IndirectModel):
     @property
     def visible_items(self) -> int:
         """The total number of visible outline items at all levels of the tree."""
-        return cast(int, self._raw.get("Count", 0))
+        return _count_or_zero(self._raw)
 
     @property
     def children(self) -> OutlineList:
         """The immediate children of the outline tree."""
-        if not self._cached_items:
+        if self._cached_items is None:
             if self.pdf is None:
                 raise ValueError(
                     "cannot resolve children because no document is attached to this tree."
@@ -339,34 +377,22 @@ class OutlineTree(IndirectModel):
 
     def open(self) -> None:
         """If the item has children, opens all outline items within the tree."""
-        for item in self.children:
-            item.open()
+        for child in self.children:
+            _set_subtree_open(child, True)
+        _recalculate_counts(self)
 
     def close(self) -> None:
         """If the item has children, closes all outline items within the tree."""
-        for item in self.children:
-            item.close()
-
-
-def _outline_key(item: OutlineItem) -> tuple[str, object]:
-    if item.indirect_ref is not None:
-        return ("ref", item.indirect_ref)
-    return ("id", id(item._raw))
+        for child in self.children:
+            _set_subtree_open(child, False)
+        _recalculate_counts(self)
 
 
 class OutlineList(MutableSequence[OutlineItem]):
-    """The outline list representing the children of an outline tree or item.
+    """Mutable sequence of immediate children for an :class:`OutlineTree`
+    or :class:`OutlineItem`."""
 
-    .. warning::
-        This class is not designed to be constructed by a user. Using the outline
-        list should be done via :class:`OutlineTree` and :class:`OutlineItem`.
-    """
-
-    def __init__(
-        self,
-        pdf: PdfReader,
-        parent: OutlineItem | OutlineTree,
-    ) -> None:
+    def __init__(self, pdf: PdfReader, parent: OutlineItem | OutlineTree) -> None:
         super().__init__()
 
         self._pdf = pdf
@@ -406,6 +432,87 @@ class OutlineList(MutableSequence[OutlineItem]):
             catalog = cast(PdfDictionary, self._pdf.trailer["Root"])
             catalog["Outlines"] = tree_ref
 
+    def _detach_item(self, item: OutlineItem) -> None:
+        parent_raw = item._raw.get("Parent")
+        prev_raw = item._raw.get("Prev")
+        next_raw = item._raw.get("Next")
+
+        parent_dict = parent_raw if isinstance(parent_raw, PdfDictionary) else None
+        prev_dict = prev_raw if isinstance(prev_raw, PdfDictionary) else None
+        next_dict = next_raw if isinstance(next_raw, PdfDictionary) else None
+
+        if prev_dict is not None:
+            if next_dict is not None:
+                prev_dict.data["Next"] = item._raw.data.get("Next")
+            else:
+                prev_dict.pop("Next", None)
+                if parent_dict is not None and "Last" in parent_dict:
+                    parent_dict.data["Last"] = item._raw.data.get("Prev")
+
+        if next_dict is not None:
+            if prev_dict is not None:
+                next_dict.data["Prev"] = item._raw.data.get("Prev")
+            else:
+                next_dict.pop("Prev", None)
+                if parent_dict is not None and "First" in parent_dict:
+                    parent_dict.data["First"] = item._raw.data.get("Next")
+
+        if prev_dict is None and next_dict is None and parent_dict is not None:
+            if parent_dict.get("First") is item._raw:
+                parent_dict.pop("First", None)
+            if parent_dict.get("Last") is item._raw:
+                parent_dict.pop("Last", None)
+
+        item._raw.pop("Parent", None)
+        item._raw.pop("Prev", None)
+        item._raw.pop("Next", None)
+
+    def _prepare_for_attach(self, value: OutlineItem) -> PdfReference:
+        if self._pdf is None:
+            raise ValueError("outline list must be in document")
+        if value.pdf is not None and value.indirect_ref is None:
+            raise ValueError("outline item belongs to a document but has no indirect reference")
+
+        if any(k in value._raw for k in ("Parent", "Prev", "Next")):
+            self._detach_item(value)
+
+        if value.indirect_ref is None:
+            value.indirect_ref = self._pdf.objects.add(value._raw)
+        if value.pdf is None:
+            value.pdf = self._pdf
+
+        self._ensure_tree_attached()
+        return _require_indirect_ref(value)
+
+    def _link_item(
+        self,
+        item: OutlineItem,
+        *,
+        prev_item: OutlineItem | None = None,
+        next_item: OutlineItem | None = None,
+    ) -> None:
+        item_ref = _require_indirect_ref(item)
+        parent_ref = (
+            self._parent.indirect_ref
+            if isinstance(self._parent, OutlineTree)
+            else _require_indirect_ref(self._parent)
+        )
+        item._raw.data["Parent"] = parent_ref
+
+        if prev_item is not None:
+            prev_item._raw.data["Next"] = item_ref
+            item._raw.data["Prev"] = _require_indirect_ref(prev_item)
+        else:
+            item._raw.pop("Prev", None)
+            self._parent._raw.data["First"] = item_ref
+
+        if next_item is not None:
+            next_item._raw.data["Prev"] = item_ref
+            item._raw.data["Next"] = _require_indirect_ref(next_item)
+        else:
+            item._raw.pop("Next", None)
+            self._parent._raw.data["Last"] = item_ref
+
     def __repr__(self) -> str:
         return repr(self._get_cached_items())
 
@@ -439,8 +546,8 @@ class OutlineList(MutableSequence[OutlineItem]):
     def __setitem__(self, index: int | slice, value: OutlineItem | Iterable[OutlineItem]) -> None:
         if isinstance(index, slice):
             raise NotImplementedError
-
-        assert isinstance(value, OutlineItem)
+        if not isinstance(value, OutlineItem):
+            raise TypeError(f"expected OutlineItem, got {type(value).__name__}")
 
         self.pop(index)
         self.insert(index, value)
@@ -448,7 +555,6 @@ class OutlineList(MutableSequence[OutlineItem]):
     def __delitem__(self, index: int | slice) -> None:
         if isinstance(index, slice):
             raise NotImplementedError
-
         self.pop(index)
 
     def __iadd__(self, _values: Iterable[OutlineItem]) -> Self:
@@ -456,180 +562,93 @@ class OutlineList(MutableSequence[OutlineItem]):
         raise NotImplementedError
 
     def insert(self, index: int, value: OutlineItem) -> None:
-        if self._parent.first is None and self._parent.last is None:
-            # no items, simply append
-            self.append(value)
-            return
-
-        if self._pdf is None:
-            raise ValueError("outline must be in document")
-
-        if value.pdf is not None and value.indirect_ref is None:
-            raise ValueError("outline item belongs to a document but has no indirect reference")
-
-        item_ref = self._pdf.objects.add(it := value._raw)
-        if value.pdf is None:
-            value.pdf = self._pdf
-            value.indirect_ref = item_ref
-            value._raw = it
-
-        self._ensure_tree_attached()
-
-        value_ref = _require_indirect_ref(value)
-        index = self._pos_idx_of(index)
+        self._prepare_for_attach(value)
         items = self._get_cached_items()
-        current = items[min(index, len(items) - 1)]
-        current_ref = _require_indirect_ref(current)
+        norm_index = self._norm_idx_of(index)
 
-        if index == len(items):
-            current._raw.data["Next"] = value_ref
-            value._raw.data["Prev"] = current_ref
-            _get_parent_dictionary(current).data["Last"] = value_ref
-        elif index == 0:
-            value._raw.data["Next"] = current_ref
-            current._raw.data["Prev"] = value_ref
-            _get_parent_dictionary(current).data["First"] = value_ref
+        if not items:
+            self._link_item(value)
+            self._cached_items.append(value)
+        elif norm_index == 0:
+            self._link_item(value, next_item=items[0])
+            self._cached_items.insert(0, value)
+        elif norm_index >= len(items):
+            self._link_item(value, prev_item=items[-1])
+            self._cached_items.append(value)
         else:
-            prev_item = items[index - 1]
-            prev_item._raw.data["Next"] = value_ref
-            value._raw.data["Next"] = current_ref
-            current._raw.data["Prev"] = value_ref
-
-        if isinstance(p := self._parent, OutlineTree):
-            value._raw.data["Parent"] = p.indirect_ref
-        else:
-            value._raw.data["Parent"] = _require_indirect_ref(p)
+            self._link_item(value, prev_item=items[norm_index - 1], next_item=items[norm_index])
+            self._cached_items.insert(norm_index, value)
 
         self._watch_item(value)
-        self._cached_items.insert(index, value)
         update_ancestor_count_in_outline(self._parent)
 
     def index(self, value: Any, start: int = 0, stop: int = sys.maxsize) -> int:
-        """Returns the index at which outline item ``value`` was first found in the
-        range of ``start`` included to ``stop`` excluded."""
         return self._get_cached_items().index(value, start, stop)
 
     def count(self, value: Any) -> int:
-        """Returns the amount of times outline item ``value`` appears in the page list."""
         return self._get_cached_items().count(value)
 
     def append(self, value: OutlineItem) -> None:
-        """Appends an outline item ``value`` to the immediate children of the list."""
-        if self._pdf is None:
-            raise ValueError("outline list must be in document")
-
-        if value.pdf is not None and value.indirect_ref is None:
-            raise ValueError("outline item belongs to a document but has no indirect reference")
-
-        item_ref = self._pdf.objects.add(it := value._raw)
-        if value.pdf is None:
-            value.pdf = self._pdf
-            value.indirect_ref = item_ref
-            value._raw = it
-
-        self._ensure_tree_attached()
-
-        value_ref = _require_indirect_ref(value)
-        if self._parent.first is None and self._parent.last is None:
-            # no top-level items
-            self._parent._raw.data["First"] = value_ref
-            self._parent._raw.data["Last"] = value_ref
-        else:
-            # link the new item to the previous last item
-            last_ref = ensure(self._parent._raw.data["Last"], PdfReference)
-            last_item = ensure(self._parent._raw["Last"], PdfDictionary)
-            last_item.data["Next"] = value_ref
-            value._raw.data["Prev"] = last_ref
-            # set the new last item
-            self._parent._raw.data["Last"] = value_ref
-
-        if isinstance(p := self._parent, OutlineTree):
-            value._raw.data["Parent"] = p.indirect_ref
-        else:
-            value._raw.data["Parent"] = _require_indirect_ref(p)
-
+        self._prepare_for_attach(value)
+        items = self._get_cached_items()
+        prev_item = items[-1] if items else None
+        self._link_item(value, prev_item=prev_item)
         self._watch_item(value)
         self._cached_items.append(value)
         update_ancestor_count_in_outline(self._parent)
 
     def clear(self) -> None:
-        """Removes all children in the outline item."""
-        while self._get_cached_items():
-            self.pop()
+        items = list(self._get_cached_items())
+        if not items:
+            return
+
+        for item in items:
+            if item.indirect_ref is not None:
+                self._pdf.objects.delete(item.indirect_ref.object_number)
+                item.indirect_ref = None
+            item._raw.pop("Parent", None)
+            item._raw.pop("Prev", None)
+            item._raw.pop("Next", None)
+
+        self._parent._raw.pop("First", None)
+        self._parent._raw.pop("Last", None)
+        self._cached_items.clear()
+        update_ancestor_count_in_outline(self._parent)
 
     def reverse(self) -> None:
         raise NotImplementedError
 
     def extend(self, values: Iterable[OutlineItem]) -> None:
-        """Appends a list of outline items ``values`` to the end of the outline list."""
         for value in values:
             self.append(value)
 
     def pop(self, index: int = -1) -> OutlineItem:
-        """Removes the outline item at ``index`` from the immediate children
-        of this outline list.
-
-        Raises:
-            IndexError: The outline list is empty or the item is not in the list.
-
-        Returns:
-            OutlineItem: The outline item that was popped.
-        """
-        index = self._pos_idx_of(index)
         items = self._get_cached_items()
-        item = items[index]
-        parent = _get_parent_dictionary(item)
+        if not items:
+            raise IndexError("pop from empty outline list")
 
-        if index == len(items) - 1:
-            new_last = items[index - 1]
-            new_last._raw.pop("Next", None)
+        norm_index = index if index >= 0 else len(items) + index
+        if norm_index < 0 or norm_index >= len(items):
+            raise IndexError("outline list index out of range")
 
-            parent.data["Last"] = _require_indirect_ref(new_last)
-        elif index == 0:
-            new_first = items[index + 1]
-            new_first._raw.pop("Prev", None)
-
-            parent.data["First"] = _require_indirect_ref(new_first)
-        else:
-            next_item = items[index + 1]
-            prev_item = items[index - 1]
-
-            prev_item._raw.data["Next"] = _require_indirect_ref(next_item)
-
-        self._cached_items.pop(index)
-
-        if not self._cached_items:
-            # pop removed all items
-            parent.pop("First", None)
-            parent.pop("Last", None)
-
+        item = items[norm_index]
+        self._detach_item(item)
+        self._cached_items.pop(norm_index)
         update_ancestor_count_in_outline(self._parent)
 
         if item.indirect_ref is not None:
             self._pdf.objects.delete(item.indirect_ref.object_number)
             item.indirect_ref = None
 
-        item._raw.pop("Parent", None)
         return item
 
     def remove(self, value: OutlineItem) -> None:
-        """Removes the first occurrence of outline item ``value`` in the immediate
-        children of this tree.
+        self.pop(self.index(value))
 
-        Raises:
-            IndexError: The outline list is empty or the item is not in the list.
-        """
-        index = self.index(value)
-        self.pop(index)
-
-    def _pos_idx_of(self, index: int) -> int:
-        # positive index is within 0 and len(self), both inclusive
-        # if index < 0, index = len(self) - abs(index)
-
+    def _norm_idx_of(self, index: int) -> int:
         if index >= 0:
             return min(index, len(self))
-
-        return len(self) - abs(index)
+        return max(0, len(self) + index)
 
 
 _Outline = OutlineItem | OutlineTree
