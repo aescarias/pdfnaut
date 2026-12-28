@@ -7,6 +7,7 @@ import pytest
 from pdfnaut import PdfDocument
 from pdfnaut.objects import OutlineItem, Page
 from pdfnaut.objects.destinations import Destination
+from pdfnaut.objects.outlines import OutlineTree
 from pdfnaut.objects.page_labels import PageLabelRange, PageNumberingStyle
 
 
@@ -24,6 +25,7 @@ def test_get_object() -> None:
 
 def test_read_outlines() -> None:
     with PdfDocument(r"tests\docs\usenix-example-paper.pdf") as pdf:
+        assert pdf.outline is not None
         assert pdf.outline.children[0].text == "USENIX Example Paper"
 
 
@@ -135,6 +137,7 @@ def test_index_page() -> None:
 
 def test_simple_outline() -> None:
     with PdfDocument(r"tests\docs\wikipedia-xmp.pdf") as pdf:
+        pdf.outline = OutlineTree()
         pdf.outline.children.append(
             first := OutlineItem("Data model", Destination.fit(pdf.pages[0]))
         )
@@ -143,7 +146,10 @@ def test_simple_outline() -> None:
         )
 
         assert len(pdf.outline.children) == 2
-        assert pdf.outline.first == first and pdf.outline.last == last
+        assert pdf.outline.first == first
+        assert pdf.outline.last == last
+        assert pdf.outline.children[0].next == last
+        assert pdf.outline.children[1].previous == first
 
         pdf.outline.children.insert(
             0,
@@ -160,6 +166,7 @@ def test_simple_outline() -> None:
 
 def test_nested_outline() -> None:
     with PdfDocument(r"tests\docs\wikipedia-xmp.pdf") as pdf:
+        pdf.outline = OutlineTree()
         pdf.outline.children.append(
             first := OutlineItem("Extensible Metadata Platform", Destination.fit(pdf.pages[0]))
         )
@@ -177,6 +184,7 @@ def test_nested_outline() -> None:
 
 def test_outline_item() -> None:
     with PdfDocument(r"tests\docs\wikipedia-xmp.pdf") as pdf:
+        pdf.outline = OutlineTree()
         pdf.outline.children.append(
             metadata := OutlineItem(
                 "Extensible Metadata Platform", Destination.fit_horizontal(pdf.pages[0], -1)

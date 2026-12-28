@@ -12,12 +12,14 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 - Observer-based dirty tracking system for mutable COS containers.
 - `CoordSystem` and `CoordinateTransformer` to support PDF- and image-space coordinates for pages, annotations, and destinations; PDF space remains the default.
 - `ascii_strings` option in `PdfSerializer`.
-- `Page.annotations` setter.
 
 ### Changes
 
+- Support assigning annotation lists in `Page.annotations`.
 - `Page.annotations` no longer returns `None` for pages without annotations, but rather an empty sequence.
-- `PdfDocument.outline` no longer returns `None` for documents without an outline tree, but rather an empty outline list.
+- Support assigning `OutlineTree` (or `None`) via `pdf.outlines = ...`
+- Make `OutlineTree` constructor arguments optional so standalone trees can be created directly.
+- Allow adding and managing children on unattached `OutlineItem` and `OutlineTree` instances, flushing and relinking both buffered and existing child subtrees recursively when attached to a document.
 - Keep `OutlineTree` catalog attachment lazy until outline items are mutated, guarding absent or null `/Count` and `/Outlines` entries without mutating read-only or unmodified documents.
 - Mutable COS containers (`PdfDictionary`, `PdfArray`, and `PdfStream`) are no longer hashable.
 - Treat null entries as missing in `PdfDictionary`.
@@ -64,7 +66,7 @@ This is the changelog for pdfnaut. Versions follow the scheme specified in the [
 ### Removals
 
 - `Page.new_annotations()`. Use `page.annotations = []` instead.
-- `PdfDocument.new_outline()`. Use `pdf.outline.children` directly instead.
+- `PdfDocument.new_outline()`. Use `pdf.outline = OutlineTree()` instead.
 
 ## [0.14.1] (2026-12-12)
 

@@ -244,9 +244,9 @@ class OutlineItem(IndirectModel):
         """The parent of this outline item."""
         parent_dict = cast(PdfDictionary | None, self._raw.get("Parent"))
         if parent_dict is None:
-            return
+            return None
 
-        parent_ref = cast(PdfReference, self._raw.data["Parent"])
+        parent_ref = cast(PdfReference | None, self._raw.data.get("Parent"))
 
         if is_outline_tree(parent_dict):
             if self.pdf is None:
@@ -263,7 +263,6 @@ class OutlineItem(IndirectModel):
         """The destination that shall be displayed when the item is activated, either
         a named destination (a name or byte string) or an explicit destination
         (a :class:`Destination` object)."""
-
         dest = self._raw.get("Dest")
         if dest is None:
             return
@@ -301,11 +300,6 @@ class OutlineItem(IndirectModel):
     def children(self) -> OutlineList:
         """The immediate children of the outline item."""
         if self._cached_items is None:
-            if self.pdf is None:
-                raise ValueError(
-                    "cannot resolve children because no document is attached to this item."
-                )
-
             self._cached_items = OutlineList(self.pdf, self)
 
         return self._cached_items
@@ -336,15 +330,15 @@ class OutlineTree(IndirectModel):
 
     def __init__(
         self,
-        pdf: PdfReader | None,
-        tree: PdfDictionary,
+        pdf: PdfReader | None = None,
+        tree: PdfDictionary | None = None,
         tree_ref: PdfReference | None = None,
     ) -> None:
         super().__init__()
 
         self.pdf = pdf
         self.indirect_ref = tree_ref
-        self._raw = tree
+        self._raw = tree if tree is not None else PdfDictionary(Type=PdfName(b"Outlines"))
         self._cached_items: OutlineList | None = None
 
     @property
@@ -392,17 +386,19 @@ class OutlineList(MutableSequence[OutlineItem]):
     """Mutable sequence of immediate children for an :class:`OutlineTree`
     or :class:`OutlineItem`."""
 
-    def __init__(self, pdf: PdfReader, parent: OutlineItem | OutlineTree) -> None:
+    def __init__(self, pdf: PdfReader | None, parent: OutlineItem | OutlineTree) -> None:
         super().__init__()
 
         self._pdf = pdf
         self._parent = parent
         self._version = 0
         self._cached_version = 0
+        self._pending_items: list[OutlineItem] = []
 
         self._parent._raw._add_observer(self._bump_version)
         self._cached_items: list[OutlineItem] = []
-        self._cached_items = self._rebuild()
+        if self._pdf is not None:
+            self._cached_items = self._rebuild()
 
     def _bump_version(self) -> None:
         self._version += 1
@@ -419,6 +415,9 @@ class OutlineList(MutableSequence[OutlineItem]):
         return items
 
     def _get_cached_items(self) -> list[OutlineItem]:
+        if self._pdf is None:
+            return self._pending_items
+
         if self._cached_version != self._version:
             self._cached_items = self._rebuild()
             self._cached_version = self._version
@@ -426,13 +425,26 @@ class OutlineList(MutableSequence[OutlineItem]):
         return self._cached_items
 
     def _ensure_tree_attached(self) -> None:
+        if self._pdf is None:
+            raise ValueError("outline list must be attached to a PDF document")
+
         if isinstance(self._parent, OutlineTree) and self._parent.indirect_ref is None:
             tree_ref = self._pdf.objects.add(self._parent._raw)
             self._parent.indirect_ref = tree_ref
             catalog = cast(PdfDictionary, self._pdf.trailer["Root"])
             catalog["Outlines"] = tree_ref
 
+    def _remove_from_any_pending(self, value: OutlineItem) -> None:
+        for candidate in (value._cached_items, self._parent._cached_items):
+            if candidate is not None and value in candidate._pending_items:
+                candidate._pending_items.remove(value)
+
     def _detach_item(self, item: OutlineItem) -> None:
+        if self._pdf is None:
+            if item in self._pending_items:
+                self._pending_items.remove(item)
+            return
+
         parent_raw = item._raw.get("Parent")
         prev_raw = item._raw.get("Prev")
         next_raw = item._raw.get("Next")
@@ -467,11 +479,25 @@ class OutlineList(MutableSequence[OutlineItem]):
         item._raw.pop("Prev", None)
         item._raw.pop("Next", None)
 
-    def _prepare_for_attach(self, value: OutlineItem) -> PdfReference:
-        if self._pdf is None:
-            raise ValueError("outline list must be in document")
+    def _prepare_for_attach(self, value: OutlineItem) -> bool:
+        """Prepares ``value`` for attachment.
+
+        Returns ``True`` if materialized in ``self._pdf``, or ``False`` if
+        buffered in ``self._pending_items`` while ``self._pdf`` is ``None``.
+        """
         if value.pdf is not None and value.indirect_ref is None:
             raise ValueError("outline item belongs to a document but has no indirect reference")
+
+        if self._pdf is None:
+            if value.pdf is not None:
+                raise ValueError(
+                    "cannot attach an item already bound to a PDF document to an unattached list"
+                )
+            self._remove_from_any_pending(value)
+            return False
+
+        if value.pdf is not None and value.pdf is not self._pdf:
+            raise ValueError("outline item belongs to a different PDF document")
 
         if any(k in value._raw for k in ("Parent", "Prev", "Next")):
             self._detach_item(value)
@@ -482,7 +508,7 @@ class OutlineList(MutableSequence[OutlineItem]):
             value.pdf = self._pdf
 
         self._ensure_tree_attached()
-        return _require_indirect_ref(value)
+        return True
 
     def _link_item(
         self,
@@ -512,6 +538,49 @@ class OutlineList(MutableSequence[OutlineItem]):
         else:
             item._raw.pop("Next", None)
             self._parent._raw.data["Last"] = item_ref
+
+    def attach_to_pdf(self, pdf: PdfReader) -> None:
+        """Attaches buffered or existing children of this list to ``pdf``."""
+        self._pdf = pdf
+
+        if isinstance(self._parent, OutlineItem):
+            if self._parent.pdf is None:
+                self._parent.pdf = pdf
+
+            if self._parent.indirect_ref is None:
+                self._parent.indirect_ref = pdf.objects.add(self._parent._raw)
+
+        # 1. Materialize items that were buffered while unattached (pdf is None)
+        pending = list(self._pending_items)
+        self._pending_items.clear()
+        for child in pending:
+            self.append(child)
+            if child._cached_items is not None:
+                child._cached_items.attach_to_pdf(pdf)
+
+        # 2. If items were already linked (e.g., from another tree/document), bind & re-link them
+        existing = self._rebuild() if not pending else list(self._cached_items)
+        self._cached_items = []
+        self._cached_version = self._version
+
+        for idx, child in enumerate(existing):
+            if child.pdf is not None and child.pdf is not pdf:
+                raise ValueError("outline item belongs to a different PDF document")
+
+            if child.indirect_ref is None:
+                child.indirect_ref = pdf.objects.add(child._raw)
+            child.pdf = pdf
+
+            prev_item = existing[idx - 1] if idx > 0 else None
+            next_item = existing[idx + 1] if idx + 1 < len(existing) else None
+            self._link_item(child, prev_item=prev_item, next_item=next_item)
+            self._watch_item(child)
+            self._cached_items.append(child)
+
+            if child._cached_items is not None:
+                child._cached_items.attach_to_pdf(pdf)
+
+        update_ancestor_count_in_outline(self._parent)
 
     def __repr__(self) -> str:
         return repr(self._get_cached_items())
@@ -562,10 +631,14 @@ class OutlineList(MutableSequence[OutlineItem]):
         raise NotImplementedError
 
     def insert(self, index: int, value: OutlineItem) -> None:
-        self._prepare_for_attach(value)
-        items = self._get_cached_items()
+        attached = self._prepare_for_attach(value)
         norm_index = self._norm_idx_of(index)
 
+        if not attached:
+            self._pending_items.insert(norm_index, value)
+            return
+
+        items = self._get_cached_items()
         if not items:
             self._link_item(value)
             self._cached_items.append(value)
@@ -580,6 +653,8 @@ class OutlineList(MutableSequence[OutlineItem]):
             self._cached_items.insert(norm_index, value)
 
         self._watch_item(value)
+        if value._cached_items is not None and self._pdf is not None:
+            value._cached_items.attach_to_pdf(self._pdf)
         update_ancestor_count_in_outline(self._parent)
 
     def index(self, value: Any, start: int = 0, stop: int = sys.maxsize) -> int:
@@ -589,15 +664,25 @@ class OutlineList(MutableSequence[OutlineItem]):
         return self._get_cached_items().count(value)
 
     def append(self, value: OutlineItem) -> None:
-        self._prepare_for_attach(value)
+        attached = self._prepare_for_attach(value)
+        if not attached:
+            self._pending_items.append(value)
+            return
+
         items = self._get_cached_items()
         prev_item = items[-1] if items else None
         self._link_item(value, prev_item=prev_item)
         self._watch_item(value)
         self._cached_items.append(value)
+        if value._cached_items is not None and self._pdf is not None:
+            value._cached_items.attach_to_pdf(self._pdf)
         update_ancestor_count_in_outline(self._parent)
 
     def clear(self) -> None:
+        if self._pdf is None:
+            self._pending_items.clear()
+            return
+
         items = list(self._get_cached_items())
         if not items:
             return
@@ -630,6 +715,9 @@ class OutlineList(MutableSequence[OutlineItem]):
         norm_index = index if index >= 0 else len(items) + index
         if norm_index < 0 or norm_index >= len(items):
             raise IndexError("outline list index out of range")
+
+        if self._pdf is None:
+            return self._pending_items.pop(norm_index)
 
         item = items[norm_index]
         self._detach_item(item)

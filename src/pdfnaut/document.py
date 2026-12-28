@@ -286,24 +286,44 @@ class PdfDocument:
         return cast("PdfDictionary | None", outlines)
 
     @property
-    def outline(self) -> OutlineTree:
-        """The outline tree including a hierarchy of outline items or bookmarks used
-        for document-level navigation."""
-        outlines = self.catalog.get("Outlines")
-        if is_null_like(outlines):
-            return OutlineTree(self._reader, PdfDictionary(Type=PdfName(b"Outlines")))
+    def outline(self) -> OutlineTree | None:
+        """The outline tree for document-level navigation, or ``None`` if absent."""
+        if "Outlines" not in self.catalog:
+            return
 
         outline = cast(PdfDictionary, self.catalog["Outlines"])
-        outline_ref = cast(PdfReference, self.catalog.data["Outlines"])
+        outline_ref = cast(PdfReference, self.catalog.data.get("Outlines"))
         return OutlineTree(self._reader, outline, outline_ref)
+
+    @outline.setter
+    def outline(self, value: OutlineTree | None) -> None:
+        if value is None:
+            del self.outline
+            return
+
+        if value.pdf is not None and value.pdf is not self._reader:
+            raise ValueError("outline tree belongs to a different PDF document")
+
+        if value._raw.get("Type") is None:
+            value._raw["Type"] = PdfName(b"Outlines")
+
+        value.pdf = self._reader
+        if value.indirect_ref is None:
+            value.indirect_ref = self._reader.objects.add(value._raw)
+
+        self.catalog["Outlines"] = value.indirect_ref
+
+        if value._cached_items is not None or value.first is not None:
+            value.children.attach_to_pdf(self._reader)
 
     @outline.deleter
     def outline(self) -> None:
-        if is_null_like(self.catalog.get("Outlines")):
+        current = self.outline
+        if current is None:
             return
 
-        self.outline.children.clear()
-        del self.catalog["Outlines"]
+        current.children.clear()
+        self.catalog.pop("Outlines", None)
 
     @property
     def flattened_pages(self) -> Generator[Page, None, None]:
