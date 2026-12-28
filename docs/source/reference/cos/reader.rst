@@ -1,5 +1,5 @@
-PDF Reader Reference
-====================
+PDF Reader
+==========
 
 .. automodule:: pdfnaut.cos.reader
     :members:

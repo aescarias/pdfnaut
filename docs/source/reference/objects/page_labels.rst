@@ -1,5 +1,5 @@
-Page Labels Reference
-=====================
+Page Labels
+===========
 
 .. seealso:: 
     :ref:`working with page labels`

@@ -1,5 +1,5 @@
-Page Reference
-==============
+Page
+====
 
 .. seealso:: 
     :ref:`working with pages`

@@ -1,5 +1,5 @@
-Outlines Reference
-==================
+Outlines
+========
 
 .. seealso:: 
     :ref:`working with outlines`

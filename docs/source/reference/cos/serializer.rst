@@ -1,5 +1,5 @@
-PDF Serializer Reference
-========================
+PDF Serializer
+==============
 
 .. automodule:: pdfnaut.cos.serializer
     :members:

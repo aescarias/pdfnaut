@@ -1,7 +1,7 @@
-COS Objects Reference
-=====================
+COS Objects
+===========
 
-The `PDF 2.0 specification <https://developer.adobe.com/document-services/docs/assets/5b15559b96303194340b99820d3a70fa/PDF_ISO_32000-2.pdf>`_ defines the following basic object types:
+The PDF 2.0 specification defines the following basic object types:
 
 .. csv-table:: pdfnaut Object Mapping
     :header: "PDF Object", "Python Object"

@@ -71,43 +71,43 @@ Reading document information from a PDF is also simple:
 
 .. toctree::
    :maxdepth: 2
-   :caption: API Reference
-   :hidden:
-
-   PDF Lexer <reference/cos/lexer>
-   PDF Object Parser <reference/cos/object_parser>
-   PDF Content Stream Parser <reference/cos/cstm_parser>
-   PDF Reader <reference/cos/reader>
-   PDF Writer <reference/cos/writer>
-   PDF Serializer <reference/cos/serializer>
-   PDF Document <reference/document>
-   PDF Objects <reference/objects>
-   PDF Page List <reference/page_list>
-   Common Objects <reference/common>
-   COS Objects <reference/cos/objects>
-   Filters <reference/filters>
-   Exceptions <reference/exceptions>
-   Standard Security Handler <reference/standard_handler>
-
-.. toctree::
-   :maxdepth: 2
    :caption: User Guides
    :hidden:
 
-   Building a PDF from scratch <guides/building-pdf>
-   Modifying PDF metadata <guides/modifying-pdf-metadata>
-   Reading and inspecting a PDF <guides/reading-pdf>
-   Viewer preferences <guides/viewer-preferences>
-   Working with outlines <guides/working-with-outlines>
-   Working with pages <guides/working-with-pages>
-   Working with page labels <guides/working-with-page-labels>
+   guides/building-pdf
+   guides/modifying-pdf-metadata
+   guides/reading-pdf
+   guides/viewer-preferences
+   guides/working-with-outlines
+   guides/working-with-pages
+   guides/working-with-page-labels
 
 .. toctree::
    :maxdepth: 2
-   :caption: Developer Guides
+   :caption: API Reference
    :hidden:
 
-   Dictionary Models and Accessors <guides/dev-dictmodels>
+   reference/cos/lexer
+   reference/cos/object_parser
+   reference/cos/cstm_parser
+   reference/cos/reader
+   reference/cos/writer
+   reference/cos/serializer
+   reference/cos/objects
+   reference/document
+   reference/objects
+   reference/page_list
+   reference/common
+   reference/filters
+   reference/exceptions
+   reference/standard_handler
+
+.. toctree::
+   :maxdepth: 2
+   :caption: Internals
+   :hidden:
+
+   internals/dictmodels
 
 Indices and tables
 ==================

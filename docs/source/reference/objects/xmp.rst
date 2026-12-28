@@ -1,5 +1,5 @@
-XMP Reference
-=============
+XMP
+===
 
 .. seealso:: 
     :ref:`modifying pdf metadata`

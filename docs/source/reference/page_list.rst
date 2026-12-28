@@ -1,5 +1,5 @@
-PDF Page List Reference
-=======================
+PDF Page List
+=============
 
 .. automodule:: pdfnaut.page_list
     :undoc-members:

@@ -1,5 +1,5 @@
-PDF Document Reference
-======================
+Document
+========
 
 pdfnaut provides a high-level interface for working with PDFs in the form of :class:`~pdfnaut.document.PdfDocument`.
 

@@ -1,5 +1,5 @@
-PDF Writer Reference
-====================
+PDF Writer
+==========
 
 .. automodule:: pdfnaut.cos.writer
     :members:

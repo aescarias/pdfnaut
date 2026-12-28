@@ -1,5 +1,5 @@
-Common Objects Reference
-========================
+Common Objects
+==============
 
 The common objects module contains a repository of utilities used within pdfnaut.
 

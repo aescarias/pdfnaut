@@ -1,5 +1,5 @@
-Actions Reference
-=================
+Actions
+=======
 
 .. automodule:: pdfnaut.objects.actions
     :members:

@@ -1,5 +1,5 @@
-Trailer Reference
-=================
+Trailer
+=======
 
 .. automodule:: pdfnaut.objects.trailer
     :members:

@@ -1,5 +1,5 @@
-Catalog Reference
-=================
+Catalog
+=======
 
 .. automodule:: pdfnaut.objects.catalog
     :members:
