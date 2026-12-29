@@ -1,78 +1,118 @@
 Working with Outlines
 =====================
 
-Document outlines, also known as bookmarks, allow a user to navigate through the contents of a document. PDF outlines are represented as a hierarchy of outline items which include attributes such as text, color, and destination.
+Document outlines (often called bookmarks) provide a hierarchical navigation tree for a PDF. In pdfnaut, outlines are represented as a tree (:class:`.OutlineTree`) of :class:`.OutlineItem` nodes whose immediate sub-items live in an :class:`.OutlineList` exposed via ``children``.
 
-To access the document outline, you can use the :attr:`.PdfDocument.outline` property:
+.. note::
 
-.. code-block:: python
-    
-    from pdfnaut import PdfDocument
+   Under the hood, PDF outlines link sibling items in a doubly-linked
+   structure using ``Prev`` and ``Next`` entries, with ``First`` and
+   ``Last`` pointers on the parent or outline dictionary. :class:`.OutlineList`
+   manages these links and count updates automatically as you modify
+   ``children``.
 
-    with PdfDocument("sample.pdf") as pdf:
-        print(pdf.outline)
+Inspecting an Existing Outline
+------------------------------
 
-:attr:`.PdfDocument.outline` contains the document outline tree which has pointers to the first and last outline item. To get the sequence of outline items included in the document, use ``pdf.outline.children``.
-
-Each child is an :class:`.OutlineItem` which includes the outline's text and style flags (bold and italic), the action it performs, as well as the immediate children of the item.
-
-To get the outline's text, you can use :attr:`.OutlineItem.text`:
+Access the outline tree through :attr:`.PdfDocument.outline`. Because many PDFs do not define an outline, check for ``None`` before reading ``children``:
 
 .. code-block:: python
 
-    print(pdf.outline.children[0].text)  # Introduction
+   from pdfnaut import PdfDocument
 
-Similarly, the :attr:`.OutlineItem.color` and :attr:`.OutlineItem.flags` attributes can be used to retrieve the color of the outline text and the style flags applied to the outline text, respectively. 
+   with PdfDocument("sample.pdf") as pdf:
+       if pdf.outline is None:
+           print("No outline found.")
+       else:
+           for item in pdf.outline.children:
+               print(item.text, item.color, item.flags)
 
-When triggered, outline items may perform actions such as jumping to a section of the current document or linking to external media. PDF has two features that allow such behavior: actions and destinations. An outline item supports both types:
+Each :class:`.OutlineItem` exposes:
 
-- the :attr:`.OutlineItem.destination` property contains a :class:`.Destination` object or a string pointing to a named destination.
-- the :attr:`.OutlineItem.action` property contains an :class:`.Action` object.
+- :attr:`.OutlineItem.text`: the bookmark label.
+- :attr:`.OutlineItem.color` and :attr:`.OutlineItem.flags`: text color and style flags (such as bold and italic).
+- :attr:`.OutlineItem.children`: an :class:`.OutlineList` of immediate child :class:`.OutlineItem` instances.
+- :attr:`.OutlineItem.destination` and :attr:`.OutlineItem.action`: how the item navigates or acts when triggered.
 
-An outline item should have either an action or a destination, but not both.
+.. note::
+   Not all PDF viewers honor outline text colors and style flags. Even when written to the PDF, some applications render all outline items in a uniform default style.
 
-Adding outlines
+Destinations and Actions
+------------------------
+
+An outline item can jump to a location in the document via a :class:`.Destination` (or a named destination string) or trigger an :class:`.Action` (such as opening a URI), or omit both when acting purely as a grouping item.
+
+When creating an :class:`.OutlineItem`, pass the label text and an optional ``action_or_dest`` value (with optional ``flags`` and ``color`` passed as keyword arguments):
+
+.. code-block:: python
+
+   OutlineItem("Hello, world!", Destination.fit(page))
+
+When reading an outline item, access :attr:`.OutlineItem.destination` or :attr:`.OutlineItem.action`. Because these properties are mutually exclusive in PDF, a conforming document specifies at most one -- neither, an action, or a destination -- never both.
+
+.. warning::
+
+   If a PDF contains both an action and a destination, how you resolve or handle the conflict is up to your application. Possible approaches include choosing a precedence order, ignoring conflicting entries, or validating against them.
+
+   Assigning :attr:`.OutlineItem.action` or :attr:`.OutlineItem.destination` will clear the conflicting entry.
+
+Expanding, Collapsing, and Traversing Outlines
+----------------------------------------------
+
+Outline branches can be expanded or collapsed using :meth:`.OutlineItem.open` and :meth:`.OutlineItem.close` (which act on an item that has children and update ancestor counts), or across an entire tree using :meth:`.OutlineTree.open` and :meth:`.OutlineTree.close` (which apply recursively to descendants). You can inspect visible descendant counts with :attr:`.OutlineItem.visible_items`.
+
+To walk the full hierarchy -- including nested sub-items -- recurse through each item's ``children``:
+
+.. code-block:: python
+
+   def walk_outline(items, depth: int = 0) -> None:
+       for item in items:
+           indent = "  " * depth
+           print(f"{indent}- {item.text} (visible_items={item.visible_items})")
+           walk_outline(item.children, depth + 1)
+
+   with PdfDocument("sample.pdf") as pdf:
+       if pdf.outline is not None:
+           for item in pdf.outline.children:
+               if item.text == "Appendix":
+                   item.close()
+
+           walk_outline(pdf.outline.children)
+
+Adding Outlines
 ---------------
 
-To append or insert outlines to an outline tree or item, you can use the :meth:`.OutlineList.append` and :meth:`.OutlineList.insert` methods in the ``children`` property of the :class:`.OutlineTree` and :class:`.OutlineItem` classes.
+Use :meth:`.OutlineList.append` or :meth:`.OutlineList.insert` on ``children`` to add top-level or nested items.
+
+Assigning an :class:`.OutlineTree` to :attr:`.PdfDocument.outline` sets the catalog entry to that tree, so guard with ``if pdf.outline is None:`` when you want to avoid overwriting an existing outline:
 
 .. code-block:: python
 
-    item = OutlineItem(
-        text="Hello, world!", 
-        action_or_dest=Destination.fit(pdf.pages[0])
-    )
+   from pdfnaut import PdfDocument
+   from pdfnaut.objects import Destination, OutlineItem, OutlineTree
 
-    pdf.outline.children[0].append(item)
+   with PdfDocument("sample.pdf") as pdf:
+       if pdf.outline is None:
+           pdf.outline = OutlineTree()
 
-Outline items are represented using the :class:`.OutlineItem` class which takes multiple arguments, including the outline text and the action or destination. 
+       item = OutlineItem(
+           text="Hello, world!",
+           action_or_dest=Destination.fit(pdf.pages[0]),
+       )
 
-The destination is specified here as a :class:`.Destination` object. Destinations have 3 properties: the page to display, the location to jump to, and a zoom factor. These properties can be modified using the constructors provided in the :class:`.Destination` object (such as :meth:`.Destination.fit`).
+       item.children.append(
+           OutlineItem("Foo", Destination.fit(pdf.pages[1]))
+       )
+       item.children.append(
+           OutlineItem("Bar", Destination.fit(pdf.pages[2]))
+       )
 
-.. important::
-    Because each outline item tracks the document it is part of, to add an outline item as a child of another, the parent outline item must already be part of the outline tree. You may also explicitly set the PDF an outline item belongs to by providing the ``pdf`` parameter.
+       pdf.outline.children.append(item)
+       pdf.save("sample-new.pdf")
 
-Once the outline item has a PDF attached to it, you can add outline items to it.
-
-.. code-block:: python
-
-    item = OutlineItem(
-        text="Hello, world!", 
-        action_or_dest=Destination.fit(pdf.pages[0])
-    )
-    pdf.outline.children[0].append(item)
-
-    item.children.append(
-        OutlineItem("Foo", Destination.fit(pdf.pages[1]))
-    )
-    item.children.append(
-        OutlineItem("Bar", Destination.fit(pdf.pages[2]))
-    )
-
-
-Removing outlines
+Removing Outlines
 -----------------
 
-To remove an outline item, you can use the :meth:`.OutlineList.pop` method. To remove all the children within an outline item, you can use the :meth:`.OutlineList.clear` method.
-
-To remove the outline tree from the document, you can use the `del` operator on :attr:`.PdfDocument.outline`.
+- **Remove a single item:** Call :meth:`.OutlineList.pop` or :meth:`.OutlineList.remove` on the relevant ``children`` list.
+- **Remove all sub-items of an item:** Call :meth:`.OutlineList.clear` on ``item.children``.
+- **Remove the entire outline tree:** Use ``del pdf.outline`` or assign ``pdf.outline = None`` on :attr:`.PdfDocument.outline`.
