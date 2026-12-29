@@ -304,17 +304,9 @@ class PdfDocument:
         if value.pdf is not None and value.pdf is not self._reader:
             raise ValueError("outline tree belongs to a different PDF document")
 
-        if value._raw.get("Type") is None:
-            value._raw["Type"] = PdfName(b"Outlines")
-
-        value.pdf = self._reader
-        if value.indirect_ref is None:
-            value.indirect_ref = self._reader.objects.add(value._raw)
-
+        value.attach_to_pdf(self._reader)
+        assert value.indirect_ref is not None
         self.catalog["Outlines"] = value.indirect_ref
-
-        if value._cached_items is not None or value.first is not None:
-            value.children.attach_to_pdf(self._reader)
 
     @outline.deleter
     def outline(self) -> None:
@@ -322,8 +314,8 @@ class PdfDocument:
         if current is None:
             return
 
-        current.children.clear()
         self.catalog.pop("Outlines", None)
+        current.children.clear()
 
     @property
     def flattened_pages(self) -> Generator[Page, None, None]:

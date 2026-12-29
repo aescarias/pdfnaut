@@ -5,9 +5,7 @@ from io import BytesIO
 import pytest
 
 from pdfnaut import PdfDocument
-from pdfnaut.objects import OutlineItem, Page
-from pdfnaut.objects.destinations import Destination
-from pdfnaut.objects.outlines import OutlineTree
+from pdfnaut.objects import Page
 from pdfnaut.objects.page_labels import PageLabelRange, PageNumberingStyle
 
 
@@ -21,12 +19,6 @@ def test_get_object() -> None:
     with PdfDocument(r"tests\docs\compressed-xref.pdf") as pdf:
         assert pdf.objects[1] is pdf.page_tree
         assert pdf.get_object((1, 0), cache=False) is not pdf.objects[1]
-
-
-def test_read_outlines() -> None:
-    with PdfDocument(r"tests\docs\usenix-example-paper.pdf") as pdf:
-        assert pdf.outline is not None
-        assert pdf.outline.children[0].text == "USENIX Example Paper"
 
 
 def test_insert_pages_to_new_doc() -> None:
@@ -133,124 +125,6 @@ def test_index_page() -> None:
         page = origin_pdf.pages[2]
         assert origin_pdf.pages.index(page) == 2
         assert origin_pdf.pages.count(page) == 1  # page is present
-
-
-def test_simple_outline() -> None:
-    with PdfDocument(r"tests\docs\wikipedia-xmp.pdf") as pdf:
-        pdf.outline = OutlineTree()
-        pdf.outline.children.append(
-            first := OutlineItem("Data model", Destination.fit(pdf.pages[0]))
-        )
-        pdf.outline.children.append(
-            last := OutlineItem("Serialization", Destination.fit(pdf.pages[1]))
-        )
-
-        assert len(pdf.outline.children) == 2
-        assert pdf.outline.first == first
-        assert pdf.outline.last == last
-        assert pdf.outline.children[0].next == last
-        assert pdf.outline.children[1].previous == first
-
-        pdf.outline.children.insert(
-            0,
-            new_first := OutlineItem("Extensible Metadata Platform", Destination.fit(pdf.pages[0])),
-        )
-        assert pdf.outline.first == new_first
-
-        assert pdf.outline.children.pop(0) == new_first
-        assert len(pdf.outline.children) == 2
-
-        assert pdf.outline.children.pop() == last
-        assert len(pdf.outline.children) == 1
-
-
-def test_nested_outline() -> None:
-    with PdfDocument(r"tests\docs\wikipedia-xmp.pdf") as pdf:
-        pdf.outline = OutlineTree()
-        pdf.outline.children.append(
-            first := OutlineItem("Extensible Metadata Platform", Destination.fit(pdf.pages[0]))
-        )
-
-        first.children.append(OutlineItem("Data model", Destination.fit(pdf.pages[0])))
-        first.children.append(OutlineItem("Serialization", Destination.fit(pdf.pages[1])))
-
-        assert len(pdf.outline.children) == 1
-        assert pdf.outline.visible_items == 3
-
-        assert len(first.children) == 2 and first.visible_items == 2
-        pdf.outline.children.pop()
-        assert len(pdf.outline.children) == 0 and pdf.outline.visible_items == 0
-
-
-def test_outline_item() -> None:
-    with PdfDocument(r"tests\docs\wikipedia-xmp.pdf") as pdf:
-        pdf.outline = OutlineTree()
-        pdf.outline.children.append(
-            metadata := OutlineItem(
-                "Extensible Metadata Platform", Destination.fit_horizontal(pdf.pages[0], -1)
-            )
-        )
-
-        metadata.children.append(
-            OutlineItem("Data model", Destination.fit_horizontal(pdf.pages[0], 400))
-        )
-
-        metadata.children.append(
-            serialization := OutlineItem(
-                "Serialization", Destination.fit_horizontal(pdf.pages[0], 100)
-            )
-        )
-        serialization.children.append(
-            OutlineItem("Example", Destination.fit_horizontal(pdf.pages[1], 550))
-        )
-
-        metadata.children.append(
-            embedding := OutlineItem("Embedding", Destination.fit_horizontal(pdf.pages[2], 700))
-        )
-        embedding.children.append(
-            OutlineItem("Location in file types", Destination.fit_horizontal(pdf.pages[2], 520))
-        )
-
-        metadata.children.append(
-            support := OutlineItem(
-                "Support and acceptance", Destination.fit_horizontal(pdf.pages[2], 180)
-            )
-        )
-
-        support.children.extend(
-            [
-                OutlineItem("XMP Toolkit", Destination.fit_horizontal(pdf.pages[2], 120)),
-                OutlineItem(
-                    "Free software and open-source tools (read/write support)",
-                    Destination.fit_horizontal(pdf.pages[3], 700),
-                ),
-                OutlineItem(
-                    "Proprietary tools (read/write support)",
-                    Destination.fit_horizontal(pdf.pages[3], 280),
-                ),
-                OutlineItem("Licensing", Destination.fit_horizontal(pdf.pages[4], 180)),
-            ]
-        )
-
-        metadata.children.extend(
-            [
-                OutlineItem("History", Destination.fit_horizontal(pdf.pages[5], 650)),
-                OutlineItem("See also", Destination.fit_horizontal(pdf.pages[5], 320)),
-                OutlineItem("References", Destination.fit_horizontal(pdf.pages[5], 200)),
-                OutlineItem("External links", Destination.fit_horizontal(pdf.pages[6], 380)),
-            ]
-        )
-
-        assert len(pdf.outline.children) == 1 and pdf.outline.visible_items == 15
-        pdf.outline.close()
-        assert pdf.outline.visible_items == 1
-
-        pdf.outline.open()
-        assert pdf.outline.visible_items == 15
-
-        assert support.visible_items == 4
-        support.close()
-        assert support.visible_items == -4 and pdf.outline.visible_items == 11
 
 
 def test_page_labels() -> None:

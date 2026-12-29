@@ -26,8 +26,9 @@ class PdfDictionary(UserDict[DictKey, DictVal], Trackable):
 
     Entries whose resolved value is null-like are treated as absent: indexing
     or deleting them raises :exc:`KeyError`, and they are excluded from
-    ``__contains__``, ``__iter__``, and ``__len__``. ``__repr__`` formats
-    present (non-null) keys with their unresolved values from :attr:`data`.
+    ``__contains__``, ``__iter__``, ``__len__``, and mapping views.
+    ``__repr__`` formats present (non-null) keys with their unresolved
+    values from :attr:`data`.
 
     Underlying entries are stored in unresolved form in :attr:`data` (wrapped to
     support :class:`Trackable` change tracking).
